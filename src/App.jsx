@@ -5,6 +5,10 @@ import JSZip from "jszip";
 import createModule from "@soulehshaikh99/qpdf-wasm";
 import wasmUrl from "@soulehshaikh99/qpdf-wasm/dist/qpdf.wasm?url";
 
+import { createQpdfImageStreams } from "@lipoe/browser-qpdf";
+import { toImageBitmap } from "@lipoe/browser-qpdf/codecs";
+import qpdfImageWasmUrl from "@lipoe/browser-qpdf/qpdf-image-stream.wasm?url";
+
 import {
   FileText, Files, Scissors, Minimize2, Image, RotateCw,
   ShieldCheck, Unlock, FileType, ArrowRight, UploadCloud,
@@ -161,46 +165,210 @@ function App() {
     setMessage("");
     setCompressionResult(null);
 
-    let qpdf;
+    let engine;
+    let doc;
     let outputUrl = null;
-
-    const inputPath = "/KivPDF-Compress-Input.pdf";
-    const outputPath = "/KivPDF-Compress-Output.pdf";
 
     try {
       const originalBytes = new Uint8Array(
         await compressFile.arrayBuffer()
       );
 
-      qpdf = await createModule({
-        locateFile: () => wasmUrl
+      engine = await createQpdfImageStreams({
+        locateFile: (name) =>
+          name.endsWith(".wasm") ? qpdfImageWasmUrl : name
       });
 
-      qpdf.FS.writeFile(inputPath, originalBytes);
+      const loaded = engine.loadPdf(originalBytes);
 
-      const levels = {
-        low: 1,
-        recommended: 6,
-        extreme: 9
-      };
-
-      const level = levels[compressionLevel];
-
-      const exitCode = qpdf.callMain([
-        "--compress-streams=y",
-        "--decode-level=generalized",
-        "--recompress-flate",
-        `--compression-level=${level}`,
-        "--object-streams=generate",
-        inputPath,
-        outputPath
-      ]);
-
-      if (exitCode !== 0 && exitCode !== 3) {
-        throw new Error(`QPDF failed with exit code ${exitCode}.`);
+      if (!loaded.ok) {
+        throw new Error(loaded.error || "Could not load this PDF.");
       }
 
-      const outputBytes = qpdf.FS.readFile(outputPath);
+      doc = loaded.value;
+
+      const settings = {
+        low: { maxDimension: 2600, quality: 0.88 },
+        recommended: { maxDimension: 1800, quality: 0.76 },
+        extreme: { maxDimension: 1400, quality: 0.62 }
+      };
+
+      const selected = settings[compressionLevel];
+
+      if (!selected) {
+        throw new Error("Invalid compression level.");
+      }
+
+      const imagesResult = doc.getImages({ recursive: true });
+
+      if (!imagesResult.ok) {
+        throw new Error(imagesResult.error || "Could not inspect PDF images.");
+      }
+
+      let replacedImages = 0;
+      let skippedImages = 0;
+      const processed = new Set();
+
+      for (const info of imagesResult.value) {
+        const key = `${info.objId}-${info.generation}`;
+
+        if (processed.has(key)) continue;
+        processed.add(key);
+
+        const masks = info.masks || {};
+
+        if (
+          info.encoding?.kind !== "jpeg" ||
+          info.colorSpaceInfo?.family !== "DeviceRGB" ||
+          masks.isStencilMask ||
+          masks.softMask ||
+          masks.mask ||
+          (masks.softMaskOf || []).length > 0 ||
+          (masks.maskOf || []).length > 0
+        ) {
+          skippedImages++;
+          continue;
+        }
+
+        try {
+          const imageResult = doc.readImage(
+            info.objId,
+            info.generation
+          );
+
+          if (!imageResult.ok) {
+            skippedImages++;
+            continue;
+          }
+
+          const bitmapResult = await toImageBitmap(
+            imageResult.value,
+            info
+          );
+
+          if (!bitmapResult.ok) {
+            skippedImages++;
+            continue;
+          }
+
+          const bitmap = bitmapResult.value;
+
+          try {
+            const largestSide = Math.max(
+              bitmap.width,
+              bitmap.height
+            );
+
+            const resizeNeeded =
+              largestSide > selected.maxDimension;
+
+            const scale = resizeNeeded
+              ? selected.maxDimension / largestSide
+              : 1;
+
+            const width = Math.max(
+              1,
+              Math.round(bitmap.width * scale)
+            );
+
+            const height = Math.max(
+              1,
+              Math.round(bitmap.height * scale)
+            );
+
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+
+            const context = canvas.getContext("2d");
+
+            if (!context) {
+              skippedImages++;
+              continue;
+            }
+
+            context.drawImage(
+              bitmap,
+              0,
+              0,
+              width,
+              height
+            );
+
+            const jpegBlob = await new Promise(resolve => {
+              canvas.toBlob(
+                resolve,
+                "image/jpeg",
+                selected.quality
+              );
+            });
+
+            canvas.width = 0;
+            canvas.height = 0;
+
+            if (!jpegBlob) {
+              skippedImages++;
+              continue;
+            }
+
+            const newImageBytes = new Uint8Array(
+              await jpegBlob.arrayBuffer()
+            );
+
+            if (
+              newImageBytes.length >=
+              imageResult.value.data.length
+            ) {
+              skippedImages++;
+              continue;
+            }
+
+            const replacement = doc.replaceImageStream(
+              info.objId,
+              info.generation,
+              newImageBytes,
+              {
+                width,
+                height,
+                bitsPerComponent: 8,
+                colorSpace: "DeviceRGB",
+                filter: "DCTDecode"
+              }
+            );
+
+            if (!replacement.ok) {
+              skippedImages++;
+              continue;
+            }
+
+            replacedImages++;
+
+          } finally {
+            bitmap.close();
+          }
+
+        } catch (imageError) {
+          console.warn(
+            "Image skipped:",
+            info.objId,
+            imageError
+          );
+          skippedImages++;
+        }
+      }
+
+      const outputResult = doc.writePdf({
+        compressStreams: true,
+        objectStreams: "generate"
+      });
+
+      if (!outputResult.ok) {
+        throw new Error(
+          outputResult.error || "Could not create compressed PDF."
+        );
+      }
+
+      const outputBytes = outputResult.value;
 
       const blob = new Blob([outputBytes], {
         type: "application/pdf"
@@ -222,31 +390,35 @@ function App() {
       const originalSize = compressFile.size;
       const newSize = outputBytes.length;
       const saved = originalSize - newSize;
-      const percentage = (saved / originalSize) * 100;
+      const percentage = originalSize > 0
+        ? (saved / originalSize) * 100
+        : 0;
 
       setCompressionResult({
         originalSize,
         newSize,
         saved,
-        percentage
+        percentage,
+        replacedImages,
+        skippedImages
       });
 
       setMessage(
-        exitCode === 3
-          ? "Compression completed with QPDF warnings. Please check the output."
-          : "PDF compression completed successfully!"
+        `Compression completed. ${replacedImages} image(s) optimized and ${skippedImages} image(s) skipped.`
       );
 
     } catch (err) {
-      console.error("QPDF compression error:", err);
-      setError("Compression error: " + (err.message || "Unknown error"));
+      console.error("PDF compression error:", err);
+      setError(
+        "Compression error: " +
+        (err.message || "Unknown error")
+      );
+
     } finally {
-      if (qpdf) {
-        for (const path of [inputPath, outputPath]) {
-          try {
-            qpdf.FS.unlink(path);
-          } catch {}
-        }
+      if (doc) {
+        try {
+          doc.close();
+        } catch {}
       }
 
       if (outputUrl) {
@@ -351,7 +523,11 @@ function App() {
         for (let i = 1; i <= totalPages; i += size) {
           const group = [];
 
-          for (let j = i; j < Math.min(i + size, totalPages + 1); j++) {
+          for (
+            let j = i;
+            j < Math.min(i + size, totalPages + 1);
+            j++
+          ) {
             group.push(j);
           }
 
@@ -429,6 +605,7 @@ function App() {
     } catch (err) {
       console.error("PDF split error:", err);
       setError("Split error: " + (err.message || "Unknown error"));
+
     } finally {
       if (qpdf) {
         for (const path of paths) {
@@ -781,7 +958,7 @@ function App() {
                 checked={compressionLevel === "low"}
                 onChange={() => setCompressionLevel("low")}
               />
-              {" "}Low compression – faster processing
+              {" "}Low – high image quality, light compression
             </label>
 
             <label>
@@ -791,7 +968,7 @@ function App() {
                 checked={compressionLevel === "recommended"}
                 onChange={() => setCompressionLevel("recommended")}
               />
-              {" "}Recommended – balanced compression
+              {" "}Recommended – balanced image quality and size
             </label>
 
             <label>
@@ -801,7 +978,7 @@ function App() {
                 checked={compressionLevel === "extreme"}
                 onChange={() => setCompressionLevel("extreme")}
               />
-              {" "}Extreme – higher compression effort
+              {" "}Extreme – lower image quality, stronger compression
             </label>
           </div>
 
@@ -845,6 +1022,14 @@ function App() {
                   The compressed file is not smaller than the original.
                 </p>
               )}
+
+              <p>
+                Images optimized: {compressionResult.replacedImages}
+              </p>
+
+              <p>
+                Images skipped: {compressionResult.skippedImages}
+              </p>
             </div>
           )}
 
