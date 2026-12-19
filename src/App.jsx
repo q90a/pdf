@@ -164,18 +164,14 @@ function App() {
       const start = Number(match[1]);
       const end = match[2] ? Number(match[2]) : start;
 
-      if (
-        start < 1 ||
-        end < start ||
-        end > totalPages
-      ) {
+      if (start < 1 || end < start || end > totalPages) {
         throw new Error(
           `Page range ${part} is invalid. This PDF has ${totalPages} pages.`
         );
       }
 
       for (let page = start; page <= end; page++) {
-        pages.add(page - 1);
+        pages.add(page);
       }
     }
 
@@ -192,9 +188,14 @@ function App() {
     setError("");
     setMessage("");
 
+    let qpdf;
+    const paths = [];
+    let zipUrl = null;
+
     try {
       const bytes = new Uint8Array(await splitFile.arrayBuffer());
 
+      // Read the PDF page count
       const sourcePdf = await PDFDocument.load(bytes);
       const totalPages = sourcePdf.getPageCount();
 
@@ -205,18 +206,13 @@ function App() {
       let groups = [];
 
       if (splitMode === "extract") {
-        const selectedPages = parsePageRanges(pageRanges, totalPages);
-        groups = [selectedPages];
-      }
-
-      if (splitMode === "single") {
+        groups = [parsePageRanges(pageRanges, totalPages)];
+      } else if (splitMode === "single") {
         groups = Array.from(
           { length: totalPages },
-          (_, index) => [index]
+          (_, index) => [index + 1]
         );
-      }
-
-      if (splitMode === "chunks") {
+      } else if (splitMode === "chunks") {
         const size = Number(pagesPerFile);
 
         if (!Number.isInteger(size) || size < 1 || size > totalPages) {
@@ -225,31 +221,51 @@ function App() {
           );
         }
 
-        for (let i = 0; i < totalPages; i += size) {
+        for (let i = 1; i <= totalPages; i += size) {
           const group = [];
 
-          for (let j = i; j < Math.min(i + size, totalPages); j++) {
+          for (let j = i; j < Math.min(i + size, totalPages + 1); j++) {
             group.push(j);
           }
 
           groups.push(group);
         }
+      } else {
+        throw new Error("Please select a valid split method.");
       }
+
+      // Start QPDF
+      qpdf = await createModule({
+        locateFile: () => wasmUrl
+      });
+
+      const inputPath = "/KivPDF-Split-Input.pdf";
+      qpdf.FS.writeFile(inputPath, bytes);
+      paths.push(inputPath);
 
       const zip = new JSZip();
       const baseName = splitFile.name.replace(/\.pdf$/i, "");
 
       for (let i = 0; i < groups.length; i++) {
-        const newPdf = await PDFDocument.create();
+        const outputPath = `/KivPDF-Split-${i + 1}.pdf`;
+        paths.push(outputPath);
 
-        const copiedPages = await newPdf.copyPages(
-          sourcePdf,
-          groups[i]
-        );
+        const pageSpec = groups[i].join(",");
 
-        copiedPages.forEach(page => newPdf.addPage(page));
+        const exitCode = qpdf.callMain([
+          "--empty",
+          "--pages",
+          inputPath,
+          pageSpec,
+          "--",
+          outputPath
+        ]);
 
-        const outputBytes = await newPdf.save();
+        if (exitCode !== 0 && exitCode !== 3) {
+          throw new Error(`QPDF failed with exit code ${exitCode}.`);
+        }
+
+        const outputBytes = qpdf.FS.readFile(outputPath);
 
         let fileName;
 
@@ -270,17 +286,15 @@ function App() {
         compressionOptions: { level: 3 }
       });
 
-      const url = URL.createObjectURL(zipBlob);
+      zipUrl = URL.createObjectURL(zipBlob);
 
       const link = document.createElement("a");
-      link.href = url;
+      link.href = zipUrl;
       link.download = `${baseName}-split.zip`;
 
       document.body.appendChild(link);
       link.click();
       link.remove();
-
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
 
       setMessage(
         `Successfully created ${groups.length} PDF file(s). Your ZIP download is ready.`
@@ -290,6 +304,18 @@ function App() {
       console.error("PDF split error:", err);
       setError("Split error: " + (err.message || "Unknown error"));
     } finally {
+      if (qpdf) {
+        for (const path of paths) {
+          try {
+            qpdf.FS.unlink(path);
+          } catch {}
+        }
+      }
+
+      if (zipUrl) {
+        setTimeout(() => URL.revokeObjectURL(zipUrl), 60000);
+      }
+
       setLoading(false);
     }
   }
@@ -437,11 +463,15 @@ function App() {
           <div>Google AdSense</div>
         </div>
 
-        <section className="upload-box" id="split" style={{
-          maxWidth: 700,
-          margin: "40px auto",
-          padding: 30
-        }}>
+        <section
+          className="upload-box"
+          id="split"
+          style={{
+            maxWidth: 700,
+            margin: "40px auto",
+            padding: 30
+          }}
+        >
           <div className="upload-icon">
             <Scissors size={36} />
           </div>
@@ -469,12 +499,14 @@ function App() {
             </p>
           )}
 
-          <div style={{
-            display: "grid",
-            gap: 12,
-            marginTop: 24,
-            textAlign: "left"
-          }}>
+          <div
+            style={{
+              display: "grid",
+              gap: 12,
+              marginTop: 24,
+              textAlign: "left"
+            }}
+          >
             <label>
               <input
                 type="radio"
@@ -511,6 +543,7 @@ function App() {
               <label htmlFor="pageRanges">
                 Page numbers or ranges
               </label>
+
               <input
                 id="pageRanges"
                 type="text"
@@ -525,7 +558,10 @@ function App() {
                   boxSizing: "border-box"
                 }}
               />
-              <small>Example: 1,3,5-8 extracts pages 1, 3, 5, 6, 7 and 8.</small>
+
+              <small>
+                Example: 1,3,5-8 extracts pages 1, 3, 5, 6, 7 and 8.
+              </small>
             </div>
           )}
 
@@ -534,6 +570,7 @@ function App() {
               <label htmlFor="pagesPerFile">
                 Pages per PDF file
               </label>
+
               <input
                 id="pagesPerFile"
                 type="number"
@@ -568,13 +605,19 @@ function App() {
         </section>
 
         {message && (
-          <p role="status" style={{ color: "green", textAlign: "center", margin: 20 }}>
+          <p
+            role="status"
+            style={{ color: "green", textAlign: "center", margin: 20 }}
+          >
             {message}
           </p>
         )}
 
         {error && (
-          <p role="alert" style={{ color: "red", textAlign: "center", margin: 20 }}>
+          <p
+            role="alert"
+            style={{ color: "red", textAlign: "center", margin: 20 }}
+          >
             {error}
           </p>
         )}
