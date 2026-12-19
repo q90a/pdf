@@ -31,6 +31,10 @@ function App() {
   const [pageRanges, setPageRanges] = useState("1-3");
   const [pagesPerFile, setPagesPerFile] = useState(10);
 
+  const [compressFile, setCompressFile] = useState(null);
+  const [compressionLevel, setCompressionLevel] = useState("recommended");
+  const [compressionResult, setCompressionResult] = useState(null);
+
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -146,6 +150,130 @@ function App() {
     }
   }
 
+  async function compressPDF() {
+    if (!compressFile) {
+      setError("Please select a PDF file first.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+    setCompressionResult(null);
+
+    let qpdf;
+    let outputUrl = null;
+
+    const inputPath = "/KivPDF-Compress-Input.pdf";
+    const outputPath = "/KivPDF-Compress-Output.pdf";
+
+    try {
+      const originalBytes = new Uint8Array(
+        await compressFile.arrayBuffer()
+      );
+
+      qpdf = await createModule({
+        locateFile: () => wasmUrl
+      });
+
+      qpdf.FS.writeFile(inputPath, originalBytes);
+
+      const levels = {
+        low: 1,
+        recommended: 6,
+        extreme: 9
+      };
+
+      const level = levels[compressionLevel];
+
+      const exitCode = qpdf.callMain([
+        "--compress-streams=y",
+        "--decode-level=generalized",
+        "--recompress-flate",
+        `--compression-level=${level}`,
+        "--object-streams=generate",
+        inputPath,
+        outputPath
+      ]);
+
+      if (exitCode !== 0 && exitCode !== 3) {
+        throw new Error(`QPDF failed with exit code ${exitCode}.`);
+      }
+
+      const outputBytes = qpdf.FS.readFile(outputPath);
+
+      const blob = new Blob([outputBytes], {
+        type: "application/pdf"
+      });
+
+      outputUrl = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = outputUrl;
+      link.download = compressFile.name.replace(
+        /\.pdf$/i,
+        "-compressed.pdf"
+      );
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      const originalSize = compressFile.size;
+      const newSize = outputBytes.length;
+      const saved = originalSize - newSize;
+      const percentage = (saved / originalSize) * 100;
+
+      setCompressionResult({
+        originalSize,
+        newSize,
+        saved,
+        percentage
+      });
+
+      setMessage(
+        exitCode === 3
+          ? "Compression completed with QPDF warnings. Please check the output."
+          : "PDF compression completed successfully!"
+      );
+
+    } catch (err) {
+      console.error("QPDF compression error:", err);
+      setError("Compression error: " + (err.message || "Unknown error"));
+    } finally {
+      if (qpdf) {
+        for (const path of [inputPath, outputPath]) {
+          try {
+            qpdf.FS.unlink(path);
+          } catch {}
+        }
+      }
+
+      if (outputUrl) {
+        setTimeout(() => URL.revokeObjectURL(outputUrl), 60000);
+      }
+
+      setLoading(false);
+    }
+  }
+
+  function selectCompressFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(
+      item =>
+        item.type === "application/pdf" ||
+        item.name.toLowerCase().endsWith(".pdf")
+    );
+
+    setCompressFile(file || null);
+    setCompressionResult(null);
+    setMessage("");
+    setError("");
+
+    if (!file && selectedFiles?.length) {
+      setError("Please select a valid PDF file.");
+    }
+  }
+
   function parsePageRanges(value, totalPages) {
     const pages = new Set();
     const parts = value.split(",").map(part => part.trim());
@@ -195,7 +323,6 @@ function App() {
     try {
       const bytes = new Uint8Array(await splitFile.arrayBuffer());
 
-      // Read the PDF page count
       const sourcePdf = await PDFDocument.load(bytes);
       const totalPages = sourcePdf.getPageCount();
 
@@ -234,7 +361,6 @@ function App() {
         throw new Error("Please select a valid split method.");
       }
 
-      // Start QPDF
       qpdf = await createModule({
         locateFile: () => wasmUrl
       });
@@ -604,6 +730,129 @@ function App() {
           </button>
         </section>
 
+        <section
+          className="upload-box"
+          id="compress"
+          style={{
+            maxWidth: 700,
+            margin: "40px auto",
+            padding: 30
+          }}
+        >
+          <div className="upload-icon">
+            <Minimize2 size={36} />
+          </div>
+
+          <h2>Compress PDF files</h2>
+          <p>Reduce your PDF file size with simple compression settings.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={event => {
+                selectCompressFile(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+
+          {compressFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {compressFile.name}
+              {" · "}
+              {(compressFile.size / (1024 * 1024)).toFixed(2)} MB
+            </p>
+          )}
+
+          <div
+            style={{
+              display: "grid",
+              gap: 12,
+              marginTop: 24,
+              textAlign: "left"
+            }}
+          >
+            <label>
+              <input
+                type="radio"
+                name="compressionLevel"
+                checked={compressionLevel === "low"}
+                onChange={() => setCompressionLevel("low")}
+              />
+              {" "}Low compression – faster processing
+            </label>
+
+            <label>
+              <input
+                type="radio"
+                name="compressionLevel"
+                checked={compressionLevel === "recommended"}
+                onChange={() => setCompressionLevel("recommended")}
+              />
+              {" "}Recommended – balanced compression
+            </label>
+
+            <label>
+              <input
+                type="radio"
+                name="compressionLevel"
+                checked={compressionLevel === "extreme"}
+                onChange={() => setCompressionLevel("extreme")}
+              />
+              {" "}Extreme – higher compression effort
+            </label>
+          </div>
+
+          <button
+            type="button"
+            className="upload-button"
+            onClick={compressPDF}
+            disabled={loading || !compressFile}
+            style={{
+              marginTop: 22,
+              border: 0,
+              cursor: loading ? "wait" : "pointer"
+            }}
+          >
+            {loading ? "Compressing PDF..." : "Compress & Download PDF"}
+            {!loading && <Download size={17} />}
+          </button>
+
+          {compressionResult && (
+            <div style={{ marginTop: 20, textAlign: "left" }}>
+              <strong>Compression results</strong>
+
+              <p>
+                Original size:{" "}
+                {(compressionResult.originalSize / (1024 * 1024)).toFixed(2)} MB
+              </p>
+
+              <p>
+                New size:{" "}
+                {(compressionResult.newSize / (1024 * 1024)).toFixed(2)} MB
+              </p>
+
+              {compressionResult.saved > 0 ? (
+                <p>
+                  Saved:{" "}
+                  {(compressionResult.saved / (1024 * 1024)).toFixed(2)} MB
+                  {" "}({compressionResult.percentage.toFixed(1)}%)
+                </p>
+              ) : (
+                <p>
+                  The compressed file is not smaller than the original.
+                </p>
+              )}
+            </div>
+          )}
+
+          <small>
+            <Lock size={13} /> Your files are processed in your browser
+          </small>
+        </section>
+
         {message && (
           <p
             role="status"
@@ -646,7 +895,8 @@ function App() {
                   onClick={() => {
                     const target =
                       tool.name === "Merge PDF" ? "merge" :
-                      tool.name === "Split PDF" ? "split" : null;
+                      tool.name === "Split PDF" ? "split" :
+                      tool.name === "Compress PDF" ? "compress" : null;
 
                     if (target) {
                       document.getElementById(target)?.scrollIntoView({
@@ -655,7 +905,11 @@ function App() {
                     }
                   }}
                   style={{
-                    cursor: ["Merge PDF", "Split PDF"].includes(tool.name)
+                    cursor: [
+                      "Merge PDF",
+                      "Split PDF",
+                      "Compress PDF"
+                    ].includes(tool.name)
                       ? "pointer"
                       : "default"
                   }}
