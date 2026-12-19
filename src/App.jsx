@@ -244,7 +244,7 @@ function App() {
         try {
           const masks = info.masks || {};
 
-          // Preserve images that use transparency or masks.
+          // Preserve images with transparency or masks.
           if (
             masks.isStencilMask ||
             masks.softMask ||
@@ -264,12 +264,19 @@ function App() {
             continue;
           }
 
-          // Conservative color support.
-          // Do not automatically convert CMYK or ICCBased images.
-          if (
-            info.colorSpaceInfo?.family !== "DeviceRGB" ||
-            info.bitsPerComponent !== 8
-          ) {
+          const colorSpace = info.colorSpaceInfo?.family;
+          const bits = Number(info.bitsPerComponent);
+
+          // Supported image formats.
+          const supportedColor =
+            (colorSpace === "DeviceRGB" && bits === 8) ||
+            (colorSpace === "DeviceGray" && bits === 8) ||
+            (
+              colorSpace === "Indexed" &&
+              [1, 2, 4, 8].includes(bits)
+            );
+
+          if (!supportedColor) {
             skipReasons.unsupportedColorSpace++;
             continue;
           }
@@ -282,7 +289,6 @@ function App() {
             continue;
           }
 
-          // Check whether this image has a supported decoding route.
           const decodeCapability = canDecode(info);
 
           if (!decodeCapability?.ok) {
@@ -393,23 +399,28 @@ function App() {
                 await jpegBlob.arrayBuffer()
               );
 
-              // JPEG input:
-              // readImage keeps the JPEG codec data, so compare
-              // the replacement with the existing JPEG payload.
-              if (encoding === "jpeg") {
-                const oldJpegBytes = imageResult.value.data;
+              // Compare the JPEG with the original stored image data.
+              let originalStoredSize = 0;
 
-                if (
-                  !oldJpegBytes ||
-                  newImageBytes.length >= oldJpegBytes.length * 0.98
-                ) {
-                  skipReasons.noSizeBenefit++;
-                  continue;
-                }
-              } else {
-                // For samples encoding, the decoded sample data is
-                // not a reliable measure of the original stored stream.
-                // Do not replace it based on an unreliable size estimate.
+              if (encoding === "jpeg") {
+                originalStoredSize =
+                  imageResult.value.data?.length || 0;
+              } else if (encoding === "samples") {
+                originalStoredSize = Number(info.streamLength);
+              }
+
+              if (
+                !Number.isFinite(originalStoredSize) ||
+                originalStoredSize <= 0
+              ) {
+                skipReasons.invalidStreamLength++;
+                continue;
+              }
+
+              // Require at least 2% estimated reduction.
+              if (
+                newImageBytes.length >= originalStoredSize * 0.98
+              ) {
                 skipReasons.noSizeBenefit++;
                 continue;
               }
@@ -1195,6 +1206,11 @@ function App() {
                 <p>
                   Image decoding failed:{" "}
                   {compressionResult.skipReasons.decodeFailed}
+                </p>
+
+                <p>
+                  Invalid stream length:{" "}
+                  {compressionResult.skipReasons.invalidStreamLength}
                 </p>
 
                 <p>
