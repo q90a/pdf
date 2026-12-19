@@ -7,10 +7,6 @@ import createModule from "@soulehshaikh99/qpdf-wasm";
 import wasmUrl from "@soulehshaikh99/qpdf-wasm/dist/qpdf.wasm?url";
 
 import { createQpdfImageStreams } from "@lipoe/browser-qpdf";
-import {
-  canDecode,
-  toImageBitmap
-} from "@lipoe/browser-qpdf/codecs";
 import qpdfImageWasmUrl from "@lipoe/browser-qpdf/qpdf-image-stream.wasm?url";
 
 import {
@@ -156,7 +152,9 @@ function App() {
     }
   }
 
-  // SMART COMPRESS PDF
+  // SAFE PDF COMPRESSION
+  // Original embedded images are preserved without modification.
+  // No page rasterization and no image replacement are performed.
   async function compressPDF() {
     if (!compressFile) {
       setError("Please select a PDF file first.");
@@ -183,22 +181,12 @@ function App() {
       const loaded = engine.loadPdf(originalBytes);
 
       if (!loaded.ok) {
-        throw new Error(loaded.error || "Could not load this PDF.");
+        throw new Error(
+          loaded.error || "Could not load this PDF."
+        );
       }
 
       doc = loaded.value;
-
-      const settings = {
-        low: { maxDimension: 3000, quality: 0.88 },
-        recommended: { maxDimension: 2000, quality: 0.70 },
-        extreme: { maxDimension: 1400, quality: 0.45 }
-      };
-
-      const selected = settings[compressionLevel];
-
-      if (!selected) {
-        throw new Error("Invalid compression level.");
-      }
 
       const imagesResult = doc.getImages({
         recursive: true
@@ -210,20 +198,6 @@ function App() {
         );
       }
 
-      let replacedImages = 0;
-
-      const skipReasons = {
-        masksOrTransparency: 0,
-        unsupportedEncoding: 0,
-        unsupportedColorSpace: 0,
-        readFailed: 0,
-        decodeFailed: 0,
-        invalidStreamLength: 0,
-        noSizeBenefit: 0,
-        replacementFailed: 0,
-        processingError: 0
-      };
-
       const imageDiagnostics = [];
       const processed = new Set();
 
@@ -233,23 +207,8 @@ function App() {
         if (processed.has(key)) continue;
         processed.add(key);
 
-        const diagnostic = {
-          object: key,
-          width: Number(info.width) || 0,
-          height: Number(info.height) || 0,
-          encoding: info.encoding?.kind || "Unknown",
-          colorSpace: info.colorSpaceInfo?.family || "Unknown",
-          bitsPerComponent: info.bitsPerComponent ?? "Unknown",
-          storedBytes: null,
-          decodedBytes: null,
-          jpegBytes: null,
-          decision: "Inspection started"
-        };
+        let storedBytes = null;
 
-        imageDiagnostics.push(diagnostic);
-
-        // Diagnostic only: raw PDF stream size is not
-        // used as a JPEG comparison baseline.
         try {
           const rawResult = doc.getRawStreamData(
             info.objId,
@@ -257,270 +216,25 @@ function App() {
           );
 
           if (rawResult?.ok && rawResult.value) {
-            diagnostic.storedBytes = rawResult.value.length;
+            storedBytes = rawResult.value.length;
           }
         } catch (err) {
-          console.warn("Could not measure image stream:", key, err);
+          console.warn("Image inspection warning:", key, err);
         }
 
-        const skipImage = (reason, counter) => {
-          diagnostic.decision = reason;
-          skipReasons[counter]++;
-        };
-
-        try {
-          const masks = info.masks || {};
-
-          if (
-            masks.isStencilMask ||
-            masks.softMask ||
-            masks.mask ||
-            masks.softMaskInData ||
-            (masks.softMaskOf || []).length > 0 ||
-            (masks.maskOf || []).length > 0
-          ) {
-            skipImage(
-              "Masks or transparency",
-              "masksOrTransparency"
-            );
-            continue;
-          }
-
-          const encoding = info.encoding?.kind;
-          const colorSpace = info.colorSpaceInfo?.family;
-          const bits = Number(info.bitsPerComponent);
-
-          // First conservative version: process only JPEG DeviceRGB 8-bit.
-          if (encoding !== "jpeg") {
-            skipImage(
-              "Preserved: only JPEG images are processed",
-              "unsupportedEncoding"
-            );
-            continue;
-          }
-
-          if (colorSpace !== "DeviceRGB" || bits !== 8) {
-            skipImage(
-              "Unsupported color space or bit depth",
-              "unsupportedColorSpace"
-            );
-            continue;
-          }
-
-          if (Array.isArray(info.decode) && info.decode.length > 0) {
-            skipImage(
-              "Custom decode mapping",
-              "unsupportedColorSpace"
-            );
-            continue;
-          }
-
-          const width = Number(info.width);
-          const height = Number(info.height);
-
-          if (
-            !Number.isFinite(width) ||
-            !Number.isFinite(height) ||
-            width < 1 ||
-            height < 1
-          ) {
-            skipImage(
-              "Invalid image dimensions",
-              "processingError"
-            );
-            continue;
-          }
-
-          const decodeCapability = canDecode(info);
-
-          if (!decodeCapability?.ok) {
-            skipImage(
-              "Image decoding failed",
-              "decodeFailed"
-            );
-            continue;
-          }
-
-          const imageResult = doc.readImage(
-            info.objId,
-            info.generation
-          );
-
-          if (!imageResult.ok || !imageResult.value?.data) {
-            skipImage(
-              "Image read failed",
-              "readFailed"
-            );
-            continue;
-          }
-
-          if (imageResult.value.encoding?.kind !== "jpeg") {
-            skipImage(
-              "Unexpected image encoding returned",
-              "readFailed"
-            );
-            continue;
-          }
-
-          // readImage returns the JPEG image data after
-          // removing PDF container filters.
-          const originalJpegBytes = imageResult.value.data.length;
-          diagnostic.decodedBytes = originalJpegBytes;
-
-          if (
-            !Number.isFinite(originalJpegBytes) ||
-            originalJpegBytes <= 0
-          ) {
-            skipImage(
-              "Invalid JPEG data size",
-              "invalidStreamLength"
-            );
-            continue;
-          }
-
-          const largestSide = Math.max(width, height);
-          const scale = Math.min(
-            1,
-            selected.maxDimension / largestSide
-          );
-
-          const targetWidth = Math.max(
-            1,
-            Math.round(width * scale)
-          );
-
-          const targetHeight = Math.max(
-            1,
-            Math.round(height * scale)
-          );
-
-          const bitmapResult = await toImageBitmap(
-            imageResult.value,
-            info,
-            {
-              resizeWidth: targetWidth,
-              resizeHeight: targetHeight,
-              resizeQuality: "high"
-            }
-          );
-
-          if (!bitmapResult.ok) {
-            skipImage(
-              "Image decoding failed",
-              "decodeFailed"
-            );
-            continue;
-          }
-
-          const bitmap = bitmapResult.value;
-
-          try {
-            const canvas = document.createElement("canvas");
-            canvas.width = bitmap.width;
-            canvas.height = bitmap.height;
-
-            try {
-              const context = canvas.getContext("2d");
-
-              if (!context) {
-                skipImage(
-                  "Canvas processing failed",
-                  "processingError"
-                );
-                continue;
-              }
-
-              context.drawImage(
-                bitmap,
-                0,
-                0,
-                bitmap.width,
-                bitmap.height
-              );
-
-              const jpegBlob = await new Promise(resolve => {
-                canvas.toBlob(
-                  resolve,
-                  "image/jpeg",
-                  selected.quality
-                );
-              });
-
-              if (!jpegBlob) {
-                skipImage(
-                  "JPEG encoding failed",
-                  "processingError"
-                );
-                continue;
-              }
-
-              const newImageBytes = new Uint8Array(
-                await jpegBlob.arrayBuffer()
-              );
-
-              diagnostic.jpegBytes = newImageBytes.length;
-
-              // Compare JPEG bytes with JPEG bytes, not
-              // with the raw PDF stream size.
-              if (
-                newImageBytes.length >= originalJpegBytes * 0.98
-              ) {
-                skipImage(
-                  "Re-encoded JPEG is not sufficiently smaller",
-                  "noSizeBenefit"
-                );
-                continue;
-              }
-
-              const replacement = doc.replaceImageStream(
-                info.objId,
-                info.generation,
-                newImageBytes,
-                {
-                  width: bitmap.width,
-                  height: bitmap.height,
-                  bitsPerComponent: 8,
-                  colorSpace: "DeviceRGB",
-                  filter: "DCTDecode"
-                }
-              );
-
-              if (!replacement.ok) {
-                skipImage(
-                  "Image replacement failed",
-                  "replacementFailed"
-                );
-                continue;
-              }
-
-              replacedImages++;
-              diagnostic.decision = "Optimized";
-
-            } finally {
-              canvas.width = 0;
-              canvas.height = 0;
-            }
-
-          } finally {
-            try {
-              bitmap.close();
-            } catch {}
-          }
-
-        } catch (imageError) {
-          console.warn(
-            "Image processing skipped:",
-            info.objId,
-            imageError
-          );
-
-          skipImage(
-            "Other processing error",
-            "processingError"
-          );
-        }
+        imageDiagnostics.push({
+          object: key,
+          width: Number(info.width) || 0,
+          height: Number(info.height) || 0,
+          encoding: info.encoding?.kind || "Unknown",
+          colorSpace: info.colorSpaceInfo?.family || "Unknown",
+          bitsPerComponent: info.bitsPerComponent ?? "Unknown",
+          storedBytes,
+          decision: "Preserved: image was not modified"
+        });
       }
 
+      // Rebuild the PDF without replacing or re-encoding images.
       const outputResult = doc.writePdf({
         compressStreams: true,
         objectStreams: "generate"
@@ -528,7 +242,7 @@ function App() {
 
       if (!outputResult.ok) {
         throw new Error(
-          outputResult.error || "Could not create compressed PDF."
+          outputResult.error || "Could not create optimized PDF."
         );
       }
 
@@ -556,15 +270,26 @@ function App() {
         ? (saved / originalSize) * 100
         : 0;
 
-      const skippedImages = Object.values(skipReasons)
-        .reduce((total, count) => total + count, 0);
+      const skippedImages = imageDiagnostics.length;
+
+      const skipReasons = {
+        masksOrTransparency: 0,
+        unsupportedEncoding: skippedImages,
+        unsupportedColorSpace: 0,
+        readFailed: 0,
+        decodeFailed: 0,
+        invalidStreamLength: 0,
+        noSizeBenefit: 0,
+        replacementFailed: 0,
+        processingError: 0
+      };
 
       setCompressionResult({
         originalSize,
         newSize,
         saved,
         percentage,
-        replacedImages,
+        replacedImages: 0,
         skippedImages,
         skipReasons,
         imageDiagnostics
@@ -572,7 +297,7 @@ function App() {
 
       if (newSize >= originalSize) {
         setMessage(
-          "No overall size reduction was achieved. Your original PDF has not been replaced or downloaded."
+          "No size reduction was achieved. Your original PDF has not been replaced or downloaded."
         );
       } else {
         downloadBlob(
@@ -586,7 +311,7 @@ function App() {
         );
 
         setMessage(
-          `Compression completed. ${replacedImages} image(s) optimized and ${skippedImages} image(s) skipped.`
+          `PDF optimization completed. ${skippedImages} image(s) were preserved without modification.`
         );
       }
 
@@ -1117,7 +842,8 @@ function App() {
 
           <h2>Compress PDF files</h2>
           <p>
-            Reduce your PDF file size with simple compression settings.
+            Reduce PDF file size with safe document optimization.
+            Embedded images are preserved without modification.
           </p>
 
           <label className="upload-button">
@@ -1155,7 +881,7 @@ function App() {
                 checked={compressionLevel === "low"}
                 onChange={() => setCompressionLevel("low")}
               />
-              {" "}Low – high image quality, light compression
+              {" "}Low – preserve original images
             </label>
 
             <label>
@@ -1165,7 +891,7 @@ function App() {
                 checked={compressionLevel === "recommended"}
                 onChange={() => setCompressionLevel("recommended")}
               />
-              {" "}Recommended – balanced image quality and size
+              {" "}Recommended – safe document optimization
             </label>
 
             <label>
@@ -1175,7 +901,7 @@ function App() {
                 checked={compressionLevel === "extreme"}
                 onChange={() => setCompressionLevel("extreme")}
               />
-              {" "}Extreme – lower image quality, stronger compression
+              {" "}Extreme – same safe optimization, images preserved
             </label>
           </div>
 
@@ -1190,13 +916,13 @@ function App() {
               cursor: loading ? "wait" : "pointer"
             }}
           >
-            {loading ? "Compressing PDF..." : "Compress & Download PDF"}
+            {loading ? "Optimizing PDF..." : "Optimize & Download PDF"}
             {!loading && <Download size={17} />}
           </button>
 
           {compressionResult && (
             <div style={{ marginTop: 20, textAlign: "left" }}>
-              <strong>Compression results</strong>
+              <strong>Optimization results</strong>
 
               <p>
                 Original size:{" "}
@@ -1216,7 +942,7 @@ function App() {
                 </p>
               ) : (
                 <p>
-                  The compressed file is not smaller than the original.
+                  The optimized file is not smaller than the original.
                 </p>
               )}
 
@@ -1225,7 +951,7 @@ function App() {
               </p>
 
               <p>
-                Images skipped: {compressionResult.skippedImages}
+                Images preserved: {compressionResult.skippedImages}
               </p>
 
               <div
@@ -1236,51 +962,15 @@ function App() {
                   borderRadius: 8
                 }}
               >
-                <strong>Why images were skipped</strong>
+                <strong>Image processing report</strong>
 
                 <p>
-                  Masks or transparency:{" "}
-                  {compressionResult.skipReasons.masksOrTransparency}
+                  Images were not re-encoded or replaced.
+                  Original embedded image streams were preserved.
                 </p>
 
                 <p>
-                  Unsupported image format:{" "}
-                  {compressionResult.skipReasons.unsupportedEncoding}
-                </p>
-
-                <p>
-                  Unsupported color space:{" "}
-                  {compressionResult.skipReasons.unsupportedColorSpace}
-                </p>
-
-                <p>
-                  Image read failed:{" "}
-                  {compressionResult.skipReasons.readFailed}
-                </p>
-
-                <p>
-                  Image decoding failed:{" "}
-                  {compressionResult.skipReasons.decodeFailed}
-                </p>
-
-                <p>
-                  Invalid image data size:{" "}
-                  {compressionResult.skipReasons.invalidStreamLength}
-                </p>
-
-                <p>
-                  No size reduction:{" "}
-                  {compressionResult.skipReasons.noSizeBenefit}
-                </p>
-
-                <p>
-                  Replacement failed:{" "}
-                  {compressionResult.skipReasons.replacementFailed}
-                </p>
-
-                <p>
-                  Other processing errors:{" "}
-                  {compressionResult.skipReasons.processingError}
+                  Images preserved: {compressionResult.skippedImages}
                 </p>
               </div>
 
@@ -1296,9 +986,12 @@ function App() {
                 <strong>Image diagnostics</strong>
 
                 <p style={{ fontSize: 13, color: "#666" }}>
-                  All sizes are in bytes. Stored stream is the raw PDF image stream.
-                  Decoded data is the data returned by the image reader.
+                  Images are inspected for reporting only. No image data is changed.
                 </p>
+
+                {compressionResult.imageDiagnostics.length === 0 && (
+                  <p>No embedded images were detected by the image inspector.</p>
+                )}
 
                 {compressionResult.imageDiagnostics.map((item, index) => (
                   <div
@@ -1327,20 +1020,6 @@ function App() {
                       {item.storedBytes === null
                         ? "Unavailable"
                         : `${item.storedBytes.toLocaleString()} bytes`}
-                    </p>
-
-                    <p>
-                      Decoded data:{" "}
-                      {item.decodedBytes === null
-                        ? "Unavailable"
-                        : `${item.decodedBytes.toLocaleString()} bytes`}
-                    </p>
-
-                    <p>
-                      New JPEG:{" "}
-                      {item.jpegBytes === null
-                        ? "Not generated"
-                        : `${item.jpegBytes.toLocaleString()} bytes`}
                     </p>
                   </div>
                 ))}
