@@ -156,7 +156,7 @@ function App() {
     }
   }
 
-  // COMPRESS PDF
+  // SMART COMPRESS PDF
   async function compressPDF() {
     if (!compressFile) {
       setError("Please select a PDF file first.");
@@ -189,18 +189,9 @@ function App() {
       doc = loaded.value;
 
       const settings = {
-        low: {
-          maxDimension: 3000,
-          quality: 0.88
-        },
-        recommended: {
-          maxDimension: 2000,
-          quality: 0.70
-        },
-        extreme: {
-          maxDimension: 1400,
-          quality: 0.45
-        }
+        low: { maxDimension: 3000, quality: 0.88 },
+        recommended: { maxDimension: 2000, quality: 0.70 },
+        extreme: { maxDimension: 1400, quality: 0.45 }
       };
 
       const selected = settings[compressionLevel];
@@ -257,26 +248,19 @@ function App() {
 
         imageDiagnostics.push(diagnostic);
 
-        // Measure the raw stored PDF image stream.
+        // Diagnostic only: raw PDF stream size is not
+        // used as a JPEG comparison baseline.
         try {
           const rawResult = doc.getRawStreamData(
             info.objId,
             info.generation
           );
 
-          if (
-            rawResult?.ok &&
-            rawResult.value &&
-            typeof rawResult.value.length === "number"
-          ) {
+          if (rawResult?.ok && rawResult.value) {
             diagnostic.storedBytes = rawResult.value.length;
           }
-        } catch (diagnosticError) {
-          console.warn(
-            "Raw image stream measurement failed:",
-            key,
-            diagnosticError
-          );
+        } catch (err) {
+          console.warn("Could not measure image stream:", key, err);
         }
 
         const skipImage = (reason, counter) => {
@@ -303,51 +287,46 @@ function App() {
           }
 
           const encoding = info.encoding?.kind;
+          const colorSpace = info.colorSpaceInfo?.family;
+          const bits = Number(info.bitsPerComponent);
 
-          if (encoding !== "jpeg" && encoding !== "samples") {
+          // First conservative version: process only JPEG DeviceRGB 8-bit.
+          if (encoding !== "jpeg") {
             skipImage(
-              "Unsupported image format",
+              "Preserved: only JPEG images are processed",
               "unsupportedEncoding"
             );
             continue;
           }
 
-          // Do not re-encode existing JPEG images.
-          // Their original compressed stream is already JPEG data.
-          if (encoding === "jpeg") {
+          if (colorSpace !== "DeviceRGB" || bits !== 8) {
             skipImage(
-              "Original JPEG preserved",
-              "noSizeBenefit"
-            );
-            continue;
-          }
-
-          const colorSpace = info.colorSpaceInfo?.family;
-          const bits = Number(info.bitsPerComponent);
-
-          const supportedColor =
-            (colorSpace === "DeviceRGB" && bits === 8) ||
-            (colorSpace === "DeviceGray" && bits === 8) ||
-            (
-              colorSpace === "Indexed" &&
-              [1, 2, 4, 8].includes(bits)
-            );
-
-          if (!supportedColor) {
-            skipImage(
-              "Unsupported color space",
+              "Unsupported color space or bit depth",
               "unsupportedColorSpace"
             );
             continue;
           }
+
+          if (Array.isArray(info.decode) && info.decode.length > 0) {
+            skipImage(
+              "Custom decode mapping",
+              "unsupportedColorSpace"
+            );
+            continue;
+          }
+
+          const width = Number(info.width);
+          const height = Number(info.height);
 
           if (
-            Array.isArray(info.decode) &&
-            info.decode.length > 0
+            !Number.isFinite(width) ||
+            !Number.isFinite(height) ||
+            width < 1 ||
+            height < 1
           ) {
             skipImage(
-              "Unsupported color space: custom decode mapping",
-              "unsupportedColorSpace"
+              "Invalid image dimensions",
+              "processingError"
             );
             continue;
           }
@@ -362,28 +341,12 @@ function App() {
             continue;
           }
 
-          const originalWidth = Number(info.width);
-          const originalHeight = Number(info.height);
-
-          if (
-            !Number.isFinite(originalWidth) ||
-            !Number.isFinite(originalHeight) ||
-            originalWidth < 1 ||
-            originalHeight < 1
-          ) {
-            skipImage(
-              "Invalid image dimensions",
-              "processingError"
-            );
-            continue;
-          }
-
           const imageResult = doc.readImage(
             info.objId,
             info.generation
           );
 
-          if (!imageResult.ok) {
+          if (!imageResult.ok || !imageResult.value?.data) {
             skipImage(
               "Image read failed",
               "readFailed"
@@ -391,48 +354,31 @@ function App() {
             continue;
           }
 
-          if (imageResult.value.encoding?.kind !== encoding) {
+          if (imageResult.value.encoding?.kind !== "jpeg") {
             skipImage(
-              "Image read returned unexpected encoding",
+              "Unexpected image encoding returned",
               "readFailed"
             );
             continue;
           }
 
-          const originalImageDataSize =
-            imageResult.value.data?.length || 0;
-
-          diagnostic.decodedBytes = originalImageDataSize;
+          // readImage returns the JPEG image data after
+          // removing PDF container filters.
+          const originalJpegBytes = imageResult.value.data.length;
+          diagnostic.decodedBytes = originalJpegBytes;
 
           if (
-            !Number.isFinite(originalImageDataSize) ||
-            originalImageDataSize <= 0
+            !Number.isFinite(originalJpegBytes) ||
+            originalJpegBytes <= 0
           ) {
             skipImage(
-              "Invalid image data size",
+              "Invalid JPEG data size",
               "invalidStreamLength"
             );
             continue;
           }
 
-          // The original stored stream size is required
-          // for a conservative replacement decision.
-          if (
-            diagnostic.storedBytes === null ||
-            diagnostic.storedBytes <= 0
-          ) {
-            skipImage(
-              "Original stored stream size unavailable",
-              "invalidStreamLength"
-            );
-            continue;
-          }
-
-          const largestSide = Math.max(
-            originalWidth,
-            originalHeight
-          );
-
+          const largestSide = Math.max(width, height);
           const scale = Math.min(
             1,
             selected.maxDimension / largestSide
@@ -440,12 +386,12 @@ function App() {
 
           const targetWidth = Math.max(
             1,
-            Math.round(originalWidth * scale)
+            Math.round(width * scale)
           );
 
           const targetHeight = Math.max(
             1,
-            Math.round(originalHeight * scale)
+            Math.round(height * scale)
           );
 
           const bitmapResult = await toImageBitmap(
@@ -514,15 +460,13 @@ function App() {
 
               diagnostic.jpegBytes = newImageBytes.length;
 
-              // Compare the new JPEG with the original stored stream,
-              // not with the decoded image data.
-              // Keep a 2% safety margin to avoid negligible changes.
+              // Compare JPEG bytes with JPEG bytes, not
+              // with the raw PDF stream size.
               if (
-                newImageBytes.length >=
-                diagnostic.storedBytes * 0.98
+                newImageBytes.length >= originalJpegBytes * 0.98
               ) {
                 skipImage(
-                  "No size reduction against original stored stream",
+                  "Re-encoded JPEG is not sufficiently smaller",
                   "noSizeBenefit"
                 );
                 continue;
