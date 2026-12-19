@@ -1,5 +1,7 @@
 
 import React, { useState } from "react";
+import { PDFDocument } from "pdf-lib";
+import JSZip from "jszip";
 import createModule from "@soulehshaikh99/qpdf-wasm";
 import wasmUrl from "@soulehshaikh99/qpdf-wasm/dist/qpdf.wasm?url";
 
@@ -24,6 +26,11 @@ const tools = [
 
 function App() {
   const [files, setFiles] = useState([]);
+  const [splitFile, setSplitFile] = useState(null);
+  const [splitMode, setSplitMode] = useState("extract");
+  const [pageRanges, setPageRanges] = useState("1-3");
+  const [pagesPerFile, setPagesPerFile] = useState(10);
+
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -67,23 +74,18 @@ function App() {
     let outputUrl = null;
 
     try {
-      // Start QPDF WebAssembly
       qpdf = await createModule({
         locateFile: () => wasmUrl
       });
 
-      // Load selected PDFs into QPDF virtual filesystem
       for (let i = 0; i < files.length; i++) {
         const path = `/input_${i}.pdf`;
-        const bytes = new Uint8Array(
-          await files[i].arrayBuffer()
-        );
+        const bytes = new Uint8Array(await files[i].arrayBuffer());
 
         qpdf.FS.writeFile(path, bytes);
         inputPaths.push(path);
       }
 
-      // Merge all PDF files in their selected order
       const args = [
         "--empty",
         "--pages",
@@ -95,12 +97,9 @@ function App() {
       const exitCode = qpdf.callMain(args);
 
       if (exitCode !== 0 && exitCode !== 3) {
-        throw new Error(
-          `QPDF failed with exit code ${exitCode}.`
-        );
+        throw new Error(`QPDF failed with exit code ${exitCode}.`);
       }
 
-      // Read merged PDF
       const output = qpdf.FS.readFile("/KivPDF-Merged.pdf");
 
       const blob = new Blob([output], {
@@ -125,11 +124,8 @@ function App() {
 
     } catch (err) {
       console.error("QPDF merge error:", err);
-      setError(
-        "Merge error: " + (err.message || "Unknown error")
-      );
+      setError("Merge error: " + (err.message || "Unknown error"));
     } finally {
-      // Release temporary files and memory
       if (qpdf) {
         for (const path of inputPaths) {
           try {
@@ -147,6 +143,170 @@ function App() {
       }
 
       setLoading(false);
+    }
+  }
+
+  function parsePageRanges(value, totalPages) {
+    const pages = new Set();
+    const parts = value.split(",").map(part => part.trim());
+
+    if (!value.trim() || parts.some(part => !part)) {
+      throw new Error("Enter page numbers, for example: 1,3,5-8.");
+    }
+
+    for (const part of parts) {
+      const match = part.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+
+      if (!match) {
+        throw new Error("Invalid page range. Example: 1,3,5-8.");
+      }
+
+      const start = Number(match[1]);
+      const end = match[2] ? Number(match[2]) : start;
+
+      if (
+        start < 1 ||
+        end < start ||
+        end > totalPages
+      ) {
+        throw new Error(
+          `Page range ${part} is invalid. This PDF has ${totalPages} pages.`
+        );
+      }
+
+      for (let page = start; page <= end; page++) {
+        pages.add(page - 1);
+      }
+    }
+
+    return Array.from(pages).sort((a, b) => a - b);
+  }
+
+  async function splitPDF() {
+    if (!splitFile) {
+      setError("Please select a PDF file first.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const bytes = new Uint8Array(await splitFile.arrayBuffer());
+
+      const sourcePdf = await PDFDocument.load(bytes);
+      const totalPages = sourcePdf.getPageCount();
+
+      if (totalPages === 0) {
+        throw new Error("This PDF has no pages.");
+      }
+
+      let groups = [];
+
+      if (splitMode === "extract") {
+        const selectedPages = parsePageRanges(pageRanges, totalPages);
+        groups = [selectedPages];
+      }
+
+      if (splitMode === "single") {
+        groups = Array.from(
+          { length: totalPages },
+          (_, index) => [index]
+        );
+      }
+
+      if (splitMode === "chunks") {
+        const size = Number(pagesPerFile);
+
+        if (!Number.isInteger(size) || size < 1 || size > totalPages) {
+          throw new Error(
+            `Enter a number between 1 and ${totalPages}.`
+          );
+        }
+
+        for (let i = 0; i < totalPages; i += size) {
+          const group = [];
+
+          for (let j = i; j < Math.min(i + size, totalPages); j++) {
+            group.push(j);
+          }
+
+          groups.push(group);
+        }
+      }
+
+      const zip = new JSZip();
+      const baseName = splitFile.name.replace(/\.pdf$/i, "");
+
+      for (let i = 0; i < groups.length; i++) {
+        const newPdf = await PDFDocument.create();
+
+        const copiedPages = await newPdf.copyPages(
+          sourcePdf,
+          groups[i]
+        );
+
+        copiedPages.forEach(page => newPdf.addPage(page));
+
+        const outputBytes = await newPdf.save();
+
+        let fileName;
+
+        if (splitMode === "extract") {
+          fileName = `${baseName}-extracted.pdf`;
+        } else if (splitMode === "single") {
+          fileName = `${baseName}-page-${i + 1}.pdf`;
+        } else {
+          fileName = `${baseName}-part-${i + 1}.pdf`;
+        }
+
+        zip.file(fileName, outputBytes);
+      }
+
+      const zipBlob = await zip.generateAsync({
+        type: "blob",
+        compression: "DEFLATE",
+        compressionOptions: { level: 3 }
+      });
+
+      const url = URL.createObjectURL(zipBlob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${baseName}-split.zip`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+      setMessage(
+        `Successfully created ${groups.length} PDF file(s). Your ZIP download is ready.`
+      );
+
+    } catch (err) {
+      console.error("PDF split error:", err);
+      setError("Split error: " + (err.message || "Unknown error"));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function selectSplitFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(
+      item =>
+        item.type === "application/pdf" ||
+        item.name.toLowerCase().endsWith(".pdf")
+    );
+
+    setSplitFile(file || null);
+    setMessage("");
+    setError("");
+
+    if (!file && selectedFiles?.length) {
+      setError("Please select a valid PDF file.");
     }
   }
 
@@ -211,14 +371,8 @@ function App() {
             </label>
 
             {files.length > 0 && (
-              <div style={{
-                width: "100%",
-                marginTop: 20,
-                textAlign: "left"
-              }}>
-                <strong>
-                  {files.length} PDF file(s) selected
-                </strong>
+              <div style={{ width: "100%", marginTop: 20, textAlign: "left" }}>
+                <strong>{files.length} PDF file(s) selected</strong>
 
                 {files.map((file, index) => (
                   <div
@@ -258,34 +412,12 @@ function App() {
                   className="upload-button"
                   onClick={mergePDFs}
                   disabled={loading}
-                  style={{
-                    marginTop: 18,
-                    border: 0,
-                    cursor: loading ? "wait" : "pointer"
-                  }}
+                  style={{ marginTop: 18, border: 0, cursor: "pointer" }}
                 >
                   {loading ? "Merging PDFs..." : "Merge & Download PDF"}
                   {!loading && <Download size={17} />}
                 </button>
               </div>
-            )}
-
-            {message && (
-              <p role="status" style={{
-                color: "green",
-                marginTop: 15
-              }}>
-                {message}
-              </p>
-            )}
-
-            {error && (
-              <p role="alert" style={{
-                color: "red",
-                marginTop: 15
-              }}>
-                {error}
-              </p>
             )}
 
             <small>
@@ -304,6 +436,148 @@ function App() {
           <span>ADVERTISEMENT</span>
           <div>Google AdSense</div>
         </div>
+
+        <section className="upload-box" id="split" style={{
+          maxWidth: 700,
+          margin: "40px auto",
+          padding: 30
+        }}>
+          <div className="upload-icon">
+            <Scissors size={36} />
+          </div>
+
+          <h2>Split PDF files</h2>
+          <p>Extract pages or divide your PDF into smaller files.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={event => {
+                selectSplitFile(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+
+          {splitFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {splitFile.name}
+              {" · "}
+              {(splitFile.size / (1024 * 1024)).toFixed(2)} MB
+            </p>
+          )}
+
+          <div style={{
+            display: "grid",
+            gap: 12,
+            marginTop: 24,
+            textAlign: "left"
+          }}>
+            <label>
+              <input
+                type="radio"
+                name="splitMode"
+                checked={splitMode === "extract"}
+                onChange={() => setSplitMode("extract")}
+              />
+              {" "}Extract selected pages into one PDF
+            </label>
+
+            <label>
+              <input
+                type="radio"
+                name="splitMode"
+                checked={splitMode === "single"}
+                onChange={() => setSplitMode("single")}
+              />
+              {" "}Each page as a separate PDF
+            </label>
+
+            <label>
+              <input
+                type="radio"
+                name="splitMode"
+                checked={splitMode === "chunks"}
+                onChange={() => setSplitMode("chunks")}
+              />
+              {" "}Split into groups of pages
+            </label>
+          </div>
+
+          {splitMode === "extract" && (
+            <div style={{ marginTop: 18, textAlign: "left" }}>
+              <label htmlFor="pageRanges">
+                Page numbers or ranges
+              </label>
+              <input
+                id="pageRanges"
+                type="text"
+                value={pageRanges}
+                onChange={event => setPageRanges(event.target.value)}
+                placeholder="Example: 1,3,5-8"
+                style={{
+                  display: "block",
+                  width: "100%",
+                  padding: 12,
+                  marginTop: 8,
+                  boxSizing: "border-box"
+                }}
+              />
+              <small>Example: 1,3,5-8 extracts pages 1, 3, 5, 6, 7 and 8.</small>
+            </div>
+          )}
+
+          {splitMode === "chunks" && (
+            <div style={{ marginTop: 18, textAlign: "left" }}>
+              <label htmlFor="pagesPerFile">
+                Pages per PDF file
+              </label>
+              <input
+                id="pagesPerFile"
+                type="number"
+                min="1"
+                value={pagesPerFile}
+                onChange={event => setPagesPerFile(event.target.value)}
+                style={{
+                  display: "block",
+                  width: "100%",
+                  padding: 12,
+                  marginTop: 8,
+                  boxSizing: "border-box"
+                }}
+              />
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="upload-button"
+            onClick={splitPDF}
+            disabled={loading || !splitFile}
+            style={{
+              marginTop: 22,
+              border: 0,
+              cursor: loading ? "wait" : "pointer"
+            }}
+          >
+            {loading ? "Splitting PDF..." : "Split & Download ZIP"}
+            {!loading && <Download size={17} />}
+          </button>
+        </section>
+
+        {message && (
+          <p role="status" style={{ color: "green", textAlign: "center", margin: 20 }}>
+            {message}
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" style={{ color: "red", textAlign: "center", margin: 20 }}>
+            {error}
+          </p>
+        )}
 
         <section className="tools-section" id="tools">
           <div className="section-heading">
@@ -326,14 +600,21 @@ function App() {
                 <article
                   className="tool-card"
                   key={tool.name}
-                  onClick={() =>
-                    tool.name === "Merge PDF" &&
-                    document.getElementById("merge")?.scrollIntoView({
-                      behavior: "smooth"
-                    })
-                  }
+                  onClick={() => {
+                    const target =
+                      tool.name === "Merge PDF" ? "merge" :
+                      tool.name === "Split PDF" ? "split" : null;
+
+                    if (target) {
+                      document.getElementById(target)?.scrollIntoView({
+                        behavior: "smooth"
+                      });
+                    }
+                  }}
                   style={{
-                    cursor: tool.name === "Merge PDF" ? "pointer" : "default"
+                    cursor: ["Merge PDF", "Split PDF"].includes(tool.name)
+                      ? "pointer"
+                      : "default"
                   }}
                 >
                   <div className="tool-icon">
