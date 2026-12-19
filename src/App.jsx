@@ -44,14 +44,30 @@ function App() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  function isPdf(file) {
+    return (
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf")
+    );
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = filename;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
   function addFiles(selectedFiles) {
     const selected = Array.from(selectedFiles || []);
-
-    const pdfFiles = selected.filter(
-      file =>
-        file.type === "application/pdf" ||
-        file.name.toLowerCase().endsWith(".pdf")
-    );
+    const pdfFiles = selected.filter(isPdf);
 
     setFiles(current => [...current, ...pdfFiles]);
     setMessage("");
@@ -68,6 +84,7 @@ function App() {
     setMessage("");
   }
 
+  // MERGE PDF
   async function mergePDFs() {
     if (files.length < 2) {
       setError("Please select at least 2 PDF files.");
@@ -80,7 +97,6 @@ function App() {
 
     let qpdf;
     const inputPaths = [];
-    let outputUrl = null;
 
     try {
       qpdf = await createModule({
@@ -95,15 +111,13 @@ function App() {
         inputPaths.push(path);
       }
 
-      const args = [
+      const exitCode = qpdf.callMain([
         "--empty",
         "--pages",
         ...inputPaths,
         "--",
         "/KivPDF-Merged.pdf"
-      ];
-
-      const exitCode = qpdf.callMain(args);
+      ]);
 
       if (exitCode !== 0 && exitCode !== 3) {
         throw new Error(`QPDF failed with exit code ${exitCode}.`);
@@ -111,19 +125,10 @@ function App() {
 
       const output = qpdf.FS.readFile("/KivPDF-Merged.pdf");
 
-      const blob = new Blob([output], {
-        type: "application/pdf"
-      });
-
-      outputUrl = URL.createObjectURL(blob);
-
-      const link = document.createElement("a");
-      link.href = outputUrl;
-      link.download = "KivPDF-Merged.pdf";
-
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      downloadBlob(
+        new Blob([output], { type: "application/pdf" }),
+        "KivPDF-Merged.pdf"
+      );
 
       setMessage(
         exitCode === 3
@@ -137,19 +142,11 @@ function App() {
 
     } finally {
       if (qpdf) {
-        for (const path of inputPaths) {
+        for (const path of [...inputPaths, "/KivPDF-Merged.pdf"]) {
           try {
             qpdf.FS.unlink(path);
           } catch {}
         }
-
-        try {
-          qpdf.FS.unlink("/KivPDF-Merged.pdf");
-        } catch {}
-      }
-
-      if (outputUrl) {
-        setTimeout(() => URL.revokeObjectURL(outputUrl), 60000);
       }
 
       setLoading(false);
@@ -169,7 +166,6 @@ function App() {
     setCompressionResult(null);
 
     let doc;
-    let outputUrl = null;
 
     try {
       const originalBytes = new Uint8Array(
@@ -184,9 +180,7 @@ function App() {
       const loaded = engine.loadPdf(originalBytes);
 
       if (!loaded.ok) {
-        throw new Error(
-          loaded.error || "Could not load this PDF."
-        );
+        throw new Error(loaded.error || "Could not load this PDF.");
       }
 
       doc = loaded.value;
@@ -230,6 +224,7 @@ function App() {
         unsupportedColorSpace: 0,
         readFailed: 0,
         decodeFailed: 0,
+        invalidStreamLength: 0,
         noSizeBenefit: 0,
         replacementFailed: 0,
         processingError: 0
@@ -243,52 +238,41 @@ function App() {
         if (processed.has(key)) continue;
         processed.add(key);
 
-        const masks = info.masks || {};
-
-        // Do not modify images with masks or transparency.
-        if (
-          masks.isStencilMask ||
-          masks.softMask ||
-          masks.mask ||
-          masks.softMaskInData ||
-          (masks.softMaskOf || []).length > 0 ||
-          (masks.maskOf || []).length > 0
-        ) {
-          skipReasons.masksOrTransparency++;
-          continue;
-        }
-
-        // Only process supported image encodings.
-        const encoding = info.encoding?.kind;
-
-        if (
-          encoding !== "jpeg" &&
-          encoding !== "samples"
-        ) {
-          skipReasons.unsupportedEncoding++;
-          continue;
-        }
-
-        // Only process standard RGB images with 8 bits per component.
-        // Other color spaces are left unchanged to avoid color damage.
-        if (
-          info.colorSpaceInfo?.family !== "DeviceRGB" ||
-          info.bitsPerComponent !== 8
-        ) {
-          skipReasons.unsupportedColorSpace++;
-          continue;
-        }
-
-        let bitmap = null;
-
         try {
-          const imageResult = doc.readImage(
-            info.objId,
-            info.generation
-          );
+          const masks = info.masks || {};
 
-          if (!imageResult.ok) {
-            skipReasons.readFailed++;
+          if (
+            masks.isStencilMask ||
+            masks.softMask ||
+            masks.mask ||
+            masks.softMaskInData ||
+            (masks.softMaskOf || []).length > 0 ||
+            (masks.maskOf || []).length > 0
+          ) {
+            skipReasons.masksOrTransparency++;
+            continue;
+          }
+
+          const encoding = info.encoding?.kind;
+
+          if (encoding !== "jpeg" && encoding !== "samples") {
+            skipReasons.unsupportedEncoding++;
+            continue;
+          }
+
+          if (
+            info.colorSpaceInfo?.family !== "DeviceRGB" ||
+            info.bitsPerComponent !== 8
+          ) {
+            skipReasons.unsupportedColorSpace++;
+            continue;
+          }
+
+          if (
+            Array.isArray(info.decode) &&
+            info.decode.length > 0
+          ) {
+            skipReasons.unsupportedColorSpace++;
             continue;
           }
 
@@ -302,6 +286,21 @@ function App() {
             originalHeight < 1
           ) {
             skipReasons.processingError++;
+            continue;
+          }
+
+          const imageResult = doc.readImage(
+            info.objId,
+            info.generation
+          );
+
+          if (!imageResult.ok) {
+            skipReasons.readFailed++;
+            continue;
+          }
+
+          if (imageResult.value.encoding?.kind !== encoding) {
+            skipReasons.readFailed++;
             continue;
           }
 
@@ -340,78 +339,96 @@ function App() {
             continue;
           }
 
-          bitmap = bitmapResult.value;
-
-          const canvas = document.createElement("canvas");
-          canvas.width = bitmap.width;
-          canvas.height = bitmap.height;
+          const bitmap = bitmapResult.value;
 
           try {
-            const context = canvas.getContext("2d");
+            const canvas = document.createElement("canvas");
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
 
-            if (!context) {
-              skipReasons.processingError++;
-              continue;
-            }
+            try {
+              const context = canvas.getContext("2d");
 
-            context.drawImage(
-              bitmap,
-              0,
-              0,
-              bitmap.width,
-              bitmap.height
-            );
-
-            const jpegBlob = await new Promise(resolve => {
-              canvas.toBlob(
-                resolve,
-                "image/jpeg",
-                selected.quality
-              );
-            });
-
-            if (!jpegBlob) {
-              skipReasons.processingError++;
-              continue;
-            }
-
-            const newImageBytes = new Uint8Array(
-              await jpegBlob.arrayBuffer()
-            );
-
-            // Compare against the original encoded image data.
-            // If the new image is not smaller, keep the original.
-            if (
-              newImageBytes.length >=
-              imageResult.value.data.length
-            ) {
-              skipReasons.noSizeBenefit++;
-              continue;
-            }
-
-            const replacement = doc.replaceImageStream(
-              info.objId,
-              info.generation,
-              newImageBytes,
-              {
-                width: bitmap.width,
-                height: bitmap.height,
-                bitsPerComponent: 8,
-                colorSpace: "DeviceRGB",
-                filter: "DCTDecode"
+              if (!context) {
+                skipReasons.processingError++;
+                continue;
               }
-            );
 
-            if (!replacement.ok) {
-              skipReasons.replacementFailed++;
-              continue;
+              context.drawImage(
+                bitmap,
+                0,
+                0,
+                bitmap.width,
+                bitmap.height
+              );
+
+              const jpegBlob = await new Promise(resolve => {
+                canvas.toBlob(
+                  resolve,
+                  "image/jpeg",
+                  selected.quality
+                );
+              });
+
+              if (!jpegBlob) {
+                skipReasons.processingError++;
+                continue;
+              }
+
+              const newImageBytes = new Uint8Array(
+                await jpegBlob.arrayBuffer()
+              );
+
+              // Do not compare JPEG output with decoded raw samples.
+              // Keep the original unless the replacement is worthwhile.
+              if (encoding === "jpeg") {
+                const oldJpegBytes = imageResult.value.data;
+
+                if (
+                  newImageBytes.length >= oldJpegBytes.length * 0.98
+                ) {
+                  skipReasons.noSizeBenefit++;
+                  continue;
+                }
+              } else {
+                // Raw samples are not the original compressed stream.
+                // This comparison is not used to estimate stored PDF size.
+                // A conservative minimum output threshold avoids tiny images.
+                if (newImageBytes.length < 100) {
+                  skipReasons.noSizeBenefit++;
+                  continue;
+                }
+              }
+
+              const replacement = doc.replaceImageStream(
+                info.objId,
+                info.generation,
+                newImageBytes,
+                {
+                  width: bitmap.width,
+                  height: bitmap.height,
+                  bitsPerComponent: 8,
+                  colorSpace: "DeviceRGB",
+                  filter: "DCTDecode"
+                }
+              );
+
+              if (!replacement.ok) {
+                skipReasons.replacementFailed++;
+                continue;
+              }
+
+              replacedImages++;
+
+            } finally {
+              canvas.width = 0;
+              canvas.height = 0;
             }
-
-            replacedImages++;
 
           } finally {
-            canvas.width = 0;
-            canvas.height = 0;
+            try {
+              bitmap.close();
+            } catch {}
           }
 
         } catch (imageError) {
@@ -422,17 +439,9 @@ function App() {
           );
 
           skipReasons.processingError++;
-
-        } finally {
-          if (bitmap) {
-            try {
-              bitmap.close();
-            } catch {}
-          }
         }
       }
 
-      // Write the PDF only after image processing has finished.
       const outputResult = doc.writePdf({
         compressStreams: true,
         objectStreams: "generate"
@@ -440,14 +449,12 @@ function App() {
 
       if (!outputResult.ok) {
         throw new Error(
-          outputResult.error ||
-          "Could not create compressed PDF."
+          outputResult.error || "Could not create compressed PDF."
         );
       }
 
       const outputBytes = outputResult.value;
 
-      // Basic PDF header check. This is not a complete PDF validation.
       if (
         !outputBytes ||
         outputBytes.length < 5 ||
@@ -462,24 +469,7 @@ function App() {
         );
       }
 
-      const blob = new Blob([outputBytes], {
-        type: "application/pdf"
-      });
-
-      outputUrl = URL.createObjectURL(blob);
-
-      const link = document.createElement("a");
-      link.href = outputUrl;
-      link.download = compressFile.name.replace(
-        /\.pdf$/i,
-        "-compressed.pdf"
-      );
-
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-
-      const originalSize = compressFile.size;
+      const originalSize = originalBytes.length;
       const newSize = outputBytes.length;
       const saved = originalSize - newSize;
 
@@ -500,9 +490,25 @@ function App() {
         skipReasons
       });
 
-      setMessage(
-        `Compression completed. ${replacedImages} image(s) optimized and ${skippedImages} image(s) skipped.`
-      );
+      if (newSize >= originalSize) {
+        setMessage(
+          "No overall size reduction was achieved. Your original PDF has not been replaced or downloaded."
+        );
+      } else {
+        downloadBlob(
+          new Blob([outputBytes], {
+            type: "application/pdf"
+          }),
+          compressFile.name.replace(
+            /\.pdf$/i,
+            "-compressed.pdf"
+          )
+        );
+
+        setMessage(
+          `Compression completed. ${replacedImages} image(s) optimized and ${skippedImages} image(s) skipped.`
+        );
+      }
 
     } catch (err) {
       console.error("PDF compression error:", err);
@@ -519,20 +525,12 @@ function App() {
         } catch {}
       }
 
-      if (outputUrl) {
-        setTimeout(() => URL.revokeObjectURL(outputUrl), 60000);
-      }
-
       setLoading(false);
     }
   }
 
   function selectCompressFile(selectedFiles) {
-    const file = Array.from(selectedFiles || []).find(
-      item =>
-        item.type === "application/pdf" ||
-        item.name.toLowerCase().endsWith(".pdf")
-    );
+    const file = Array.from(selectedFiles || []).find(isPdf);
 
     setCompressFile(file || null);
     setCompressionResult(null);
@@ -593,7 +591,6 @@ function App() {
 
     let qpdf;
     const paths = [];
-    let zipUrl = null;
 
     try {
       const bytes = new Uint8Array(
@@ -667,13 +664,11 @@ function App() {
         const outputPath = `/KivPDF-Split-${i + 1}.pdf`;
         paths.push(outputPath);
 
-        const pageSpec = groups[i].join(",");
-
         const exitCode = qpdf.callMain([
           "--empty",
           "--pages",
           inputPath,
-          pageSpec,
+          groups[i].join(","),
           "--",
           outputPath
         ]);
@@ -705,15 +700,7 @@ function App() {
         compressionOptions: { level: 3 }
       });
 
-      zipUrl = URL.createObjectURL(zipBlob);
-
-      const link = document.createElement("a");
-      link.href = zipUrl;
-      link.download = `${baseName}-split.zip`;
-
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      downloadBlob(zipBlob, `${baseName}-split.zip`);
 
       setMessage(
         `Successfully created ${groups.length} PDF file(s). Your ZIP download is ready.`
@@ -735,20 +722,12 @@ function App() {
         }
       }
 
-      if (zipUrl) {
-        setTimeout(() => URL.revokeObjectURL(zipUrl), 60000);
-      }
-
       setLoading(false);
     }
   }
 
   function selectSplitFile(selectedFiles) {
-    const file = Array.from(selectedFiles || []).find(
-      item =>
-        item.type === "application/pdf" ||
-        item.name.toLowerCase().endsWith(".pdf")
-    );
+    const file = Array.from(selectedFiles || []).find(isPdf);
 
     setSplitFile(file || null);
     setMessage("");
@@ -877,9 +856,7 @@ function App() {
                     cursor: "pointer"
                   }}
                 >
-                  {loading
-                    ? "Merging PDFs..."
-                    : "Merge & Download PDF"}
+                  {loading ? "Merging PDFs..." : "Merge & Download PDF"}
                   {!loading && <Download size={17} />}
                 </button>
               </div>
@@ -891,15 +868,9 @@ function App() {
           </div>
 
           <div className="trust-row">
-            <span>
-              <ShieldCheck size={16} /> Secure Processing
-            </span>
-            <span>
-              <Zap size={16} /> Fast & Easy
-            </span>
-            <span>
-              <Globe size={16} /> Works Everywhere
-            </span>
+            <span><ShieldCheck size={16} /> Secure Processing</span>
+            <span><Zap size={16} /> Fast & Easy</span>
+            <span><Globe size={16} /> Works Everywhere</span>
           </div>
         </section>
 
@@ -908,7 +879,6 @@ function App() {
           <div>Google AdSense</div>
         </div>
 
-        {/* SPLIT SECTION */}
         <section
           className="upload-box"
           id="split"
@@ -1052,7 +1022,6 @@ function App() {
           </button>
         </section>
 
-        {/* COMPRESS SECTION */}
         <section
           className="upload-box"
           id="compress"
@@ -1141,9 +1110,7 @@ function App() {
               cursor: loading ? "wait" : "pointer"
             }}
           >
-            {loading
-              ? "Compressing PDF..."
-              : "Compress & Download PDF"}
+            {loading ? "Compressing PDF..." : "Compress & Download PDF"}
             {!loading && <Download size={17} />}
           </button>
 
@@ -1265,7 +1232,6 @@ function App() {
           </p>
         )}
 
-        {/* TOOLS */}
         <section className="tools-section" id="tools">
           <div className="section-heading">
             <div>
@@ -1331,7 +1297,6 @@ function App() {
           <div>Google AdSense</div>
         </div>
 
-        {/* FEATURES */}
         <section className="features" id="features">
           <span className="eyebrow">WHY KIVPDF?</span>
           <h2>PDF work made effortless.</h2>
