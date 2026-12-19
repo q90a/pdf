@@ -83,6 +83,22 @@ function App() {
     window.setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
+  function downloadSplitFile(file) {
+    if (!file?.blob) return;
+
+    const url = URL.createObjectURL(file.blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = file.name;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
   function tryAnother(type) {
     if (type === "merge") setFiles([]);
     if (type === "split") setSplitFile(null);
@@ -195,7 +211,6 @@ function App() {
   }
 
   // SAFE PDF OPTIMIZATION
-  // Embedded images are preserved without modification.
   async function compressPDF() {
     if (loading) return;
 
@@ -420,9 +435,6 @@ function App() {
     setError("");
     setResult(null);
 
-    let qpdf;
-    const paths = [];
-
     try {
       const bytes = new Uint8Array(
         await splitFile.arrayBuffer()
@@ -437,18 +449,23 @@ function App() {
 
       let groups = [];
 
+      // Extract selected pages into one PDF
       if (splitMode === "extract") {
         groups = [
           parsePageRanges(pageRanges, totalPages)
         ];
+      }
 
-      } else if (splitMode === "single") {
+      // Each page as a separate PDF
+      else if (splitMode === "single") {
         groups = Array.from(
           { length: totalPages },
           (_, index) => [index + 1]
         );
+      }
 
-      } else if (splitMode === "chunks") {
+      // Split into groups of pages
+      else if (splitMode === "chunks") {
         const size = Number(pagesPerFile);
 
         if (
@@ -478,21 +495,15 @@ function App() {
 
           groups.push(group);
         }
-
       } else {
         throw new Error(
           "Please select a valid split method."
         );
       }
 
-      qpdf = await createModule({
-        locateFile: () => wasmUrl
-      });
-
-      const inputPath = "/KivPDF-Split-Input.pdf";
-
-      qpdf.FS.writeFile(inputPath, bytes);
-      paths.push(inputPath);
+      if (!groups.length) {
+        throw new Error("No pages were selected.");
+      }
 
       const zip = new JSZip();
 
@@ -501,42 +512,47 @@ function App() {
         ""
       );
 
-      for (
-        let i = 0;
-        i < groups.length;
-        i++
-      ) {
-        const outputPath =
-          `/KivPDF-Split-${i + 1}.pdf`;
+      const outputFiles = [];
 
-        paths.push(outputPath);
+      for (let i = 0; i < groups.length; i++) {
+        const newPdf = await PDFDocument.create();
 
-        const exitCode = qpdf.callMain([
-          "--empty",
-          "--pages",
-          inputPath,
-          groups[i].join(","),
-          "--",
-          outputPath
-        ]);
+        const copiedPages = await newPdf.copyPages(
+          sourcePdf,
+          groups[i].map(page => page - 1)
+        );
 
-        if (exitCode !== 0 && exitCode !== 3) {
+        copiedPages.forEach(page => {
+          newPdf.addPage(page);
+        });
+
+        const outputBytes = await newPdf.save();
+
+        if (!outputBytes || outputBytes.length < 5) {
           throw new Error(
-            `QPDF failed with exit code ${exitCode}.`
+            `Could not create PDF file ${i + 1}.`
           );
         }
 
-        const outputBytes = qpdf.FS.readFile(
-          outputPath
+        const fileName =
+          splitMode === "extract"
+            ? `${baseName}-extracted.pdf`
+            : splitMode === "single"
+              ? `${baseName}-page-${i + 1}.pdf`
+              : `${baseName}-part-${i + 1}.pdf`;
+
+        const blob = new Blob(
+          [outputBytes],
+          { type: "application/pdf" }
         );
 
-        const fileName = splitMode === "extract"
-          ? `${baseName}-extracted.pdf`
-          : splitMode === "single"
-            ? `${baseName}-page-${i + 1}.pdf`
-            : `${baseName}-part-${i + 1}.pdf`;
-
         zip.file(fileName, outputBytes);
+
+        outputFiles.push({
+          name: fileName,
+          pages: groups[i].length,
+          blob
+        });
       }
 
       const zipBlob = await zip.generateAsync({
@@ -549,12 +565,13 @@ function App() {
 
       setResult({
         type: "split",
-        title: "PDF has been split!",
-        detail: `${groups.length} files created`,
+        title: "PDF split successfully!",
+        detail: `${outputFiles.length} PDF files created successfully.`,
         blob: zipBlob,
         filename: `${baseName}-split.zip`,
-        downloadLabel: "Download split PDFs",
-        anotherLabel: "Split another PDF"
+        downloadLabel: "Download ZIP",
+        anotherLabel: "Split another PDF",
+        files: outputFiles
       });
 
     } catch (err) {
@@ -566,14 +583,6 @@ function App() {
       );
 
     } finally {
-      if (qpdf) {
-        for (const path of paths) {
-          try {
-            qpdf.FS.unlink(path);
-          } catch {}
-        }
-      }
-
       setLoading(false);
     }
   }
@@ -740,7 +749,7 @@ function App() {
           </div>
         </section>
 
-        {/* RESULTS AND ERRORS NOW APPEAR HERE */}
+        {/* RESULTS AND ERRORS */}
         {result && (
           <section
             role="status"
@@ -767,6 +776,78 @@ function App() {
               {result.detail}
             </p>
 
+            {/* SPLIT RESULT FILE LIST */}
+            {result.type === "split" && result.files && (
+              <div style={{
+                textAlign: "left",
+                margin: "20px 0",
+                display: "grid",
+                gap: 10
+              }}>
+                <h3 style={{ margin: "0 0 8px" }}>
+                  Your split files
+                </h3>
+
+                {result.files.map((file, index) => (
+                  <div
+                    key={file.name}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 12,
+                      padding: 14,
+                      background: "#fff",
+                      border: "1px solid #e5e5e5",
+                      borderRadius: 10
+                    }}
+                  >
+                    <div style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      minWidth: 0
+                    }}>
+                      <FileText size={22} />
+
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{
+                          display: "block",
+                          overflowWrap: "anywhere"
+                        }}>
+                          {file.name}
+                        </strong>
+
+                        <small>
+                          {file.pages} page(s)
+                        </small>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => downloadSplitFile(file)}
+                      style={{
+                        border: "1px solid #ddd",
+                        background: "#fff",
+                        padding: "9px 12px",
+                        borderRadius: 7,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 5,
+                        flexShrink: 0
+                      }}
+                    >
+                      <Download size={15} />
+                      Download
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* COMPRESSION DETAILS */}
             {result.type === "compress" &&
               result.compression && (
                 <div style={{
@@ -1041,7 +1122,8 @@ function App() {
             style={{
               marginTop: 22,
               border: 0,
-              cursor: loading ? "wait" : "pointer"
+              cursor: loading ? "wait" : "pointer",
+              opacity: loading || !splitFile ? 0.6 : 1
             }}
           >
             {loading ? "Splitting PDF..." : "Split PDF"}
