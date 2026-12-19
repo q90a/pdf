@@ -223,7 +223,17 @@ function App() {
       }
 
       let replacedImages = 0;
-      let skippedImages = 0;
+
+      const skipReasons = {
+        masksOrTransparency: 0,
+        unsupportedEncoding: 0,
+        unsupportedColorSpace: 0,
+        readFailed: 0,
+        decodeFailed: 0,
+        noSizeBenefit: 0,
+        replacementFailed: 0,
+        processingError: 0
+      };
 
       const processed = new Set();
 
@@ -235,29 +245,41 @@ function App() {
 
         const masks = info.masks || {};
 
-        // Keep images with masks or transparency unchanged.
+        // Do not modify images with masks or transparency.
         if (
           masks.isStencilMask ||
           masks.softMask ||
           masks.mask ||
+          masks.softMaskInData ||
           (masks.softMaskOf || []).length > 0 ||
-          (masks.maskOf || []).length > 0 ||
-          masks.softMaskInData
+          (masks.maskOf || []).length > 0
         ) {
-          skippedImages++;
+          skipReasons.masksOrTransparency++;
           continue;
         }
 
-        // Process JPEG and supported raw sample images.
+        // Only process supported image encodings.
         const encoding = info.encoding?.kind;
 
         if (
           encoding !== "jpeg" &&
           encoding !== "samples"
         ) {
-          skippedImages++;
+          skipReasons.unsupportedEncoding++;
           continue;
         }
+
+        // Only process standard RGB images with 8 bits per component.
+        // Other color spaces are left unchanged to avoid color damage.
+        if (
+          info.colorSpaceInfo?.family !== "DeviceRGB" ||
+          info.bitsPerComponent !== 8
+        ) {
+          skipReasons.unsupportedColorSpace++;
+          continue;
+        }
+
+        let bitmap = null;
 
         try {
           const imageResult = doc.readImage(
@@ -266,54 +288,69 @@ function App() {
           );
 
           if (!imageResult.ok) {
-            skippedImages++;
+            skipReasons.readFailed++;
             continue;
           }
+
+          const originalWidth = Number(info.width);
+          const originalHeight = Number(info.height);
+
+          if (
+            !Number.isFinite(originalWidth) ||
+            !Number.isFinite(originalHeight) ||
+            originalWidth < 1 ||
+            originalHeight < 1
+          ) {
+            skipReasons.processingError++;
+            continue;
+          }
+
+          const largestSide = Math.max(
+            originalWidth,
+            originalHeight
+          );
+
+          const scale = Math.min(
+            1,
+            selected.maxDimension / largestSide
+          );
+
+          const targetWidth = Math.max(
+            1,
+            Math.round(originalWidth * scale)
+          );
+
+          const targetHeight = Math.max(
+            1,
+            Math.round(originalHeight * scale)
+          );
 
           const bitmapResult = await toImageBitmap(
             imageResult.value,
             info,
             {
+              resizeWidth: targetWidth,
+              resizeHeight: targetHeight,
               resizeQuality: "high"
             }
           );
 
           if (!bitmapResult.ok) {
-            skippedImages++;
+            skipReasons.decodeFailed++;
             continue;
           }
 
-          const bitmap = bitmapResult.value;
+          bitmap = bitmapResult.value;
+
+          const canvas = document.createElement("canvas");
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
 
           try {
-            const largestSide = Math.max(
-              bitmap.width,
-              bitmap.height
-            );
-
-            const scale = Math.min(
-              1,
-              selected.maxDimension / largestSide
-            );
-
-            const width = Math.max(
-              1,
-              Math.round(bitmap.width * scale)
-            );
-
-            const height = Math.max(
-              1,
-              Math.round(bitmap.height * scale)
-            );
-
-            const canvas = document.createElement("canvas");
-            canvas.width = width;
-            canvas.height = height;
-
             const context = canvas.getContext("2d");
 
             if (!context) {
-              skippedImages++;
+              skipReasons.processingError++;
               continue;
             }
 
@@ -321,8 +358,8 @@ function App() {
               bitmap,
               0,
               0,
-              width,
-              height
+              bitmap.width,
+              bitmap.height
             );
 
             const jpegBlob = await new Promise(resolve => {
@@ -333,11 +370,8 @@ function App() {
               );
             });
 
-            canvas.width = 0;
-            canvas.height = 0;
-
             if (!jpegBlob) {
-              skippedImages++;
+              skipReasons.processingError++;
               continue;
             }
 
@@ -345,13 +379,13 @@ function App() {
               await jpegBlob.arrayBuffer()
             );
 
-            // Avoid replacing an image when the new image
-            // is not smaller than the decoded image data.
+            // Compare against the original encoded image data.
+            // If the new image is not smaller, keep the original.
             if (
               newImageBytes.length >=
               imageResult.value.data.length
             ) {
-              skippedImages++;
+              skipReasons.noSizeBenefit++;
               continue;
             }
 
@@ -360,8 +394,8 @@ function App() {
               info.generation,
               newImageBytes,
               {
-                width,
-                height,
+                width: bitmap.width,
+                height: bitmap.height,
                 bitsPerComponent: 8,
                 colorSpace: "DeviceRGB",
                 filter: "DCTDecode"
@@ -369,27 +403,36 @@ function App() {
             );
 
             if (!replacement.ok) {
-              skippedImages++;
+              skipReasons.replacementFailed++;
               continue;
             }
 
             replacedImages++;
 
           } finally {
-            bitmap.close();
+            canvas.width = 0;
+            canvas.height = 0;
           }
 
         } catch (imageError) {
           console.warn(
-            "Image skipped:",
+            "Image processing skipped:",
             info.objId,
             imageError
           );
 
-          skippedImages++;
+          skipReasons.processingError++;
+
+        } finally {
+          if (bitmap) {
+            try {
+              bitmap.close();
+            } catch {}
+          }
         }
       }
 
+      // Write the PDF only after image processing has finished.
       const outputResult = doc.writePdf({
         compressStreams: true,
         objectStreams: "generate"
@@ -403,6 +446,21 @@ function App() {
       }
 
       const outputBytes = outputResult.value;
+
+      // Basic PDF header check. This is not a complete PDF validation.
+      if (
+        !outputBytes ||
+        outputBytes.length < 5 ||
+        outputBytes[0] !== 0x25 ||
+        outputBytes[1] !== 0x50 ||
+        outputBytes[2] !== 0x44 ||
+        outputBytes[3] !== 0x46 ||
+        outputBytes[4] !== 0x2D
+      ) {
+        throw new Error(
+          "The generated file failed the basic PDF file check."
+        );
+      }
 
       const blob = new Blob([outputBytes], {
         type: "application/pdf"
@@ -429,13 +487,17 @@ function App() {
         ? (saved / originalSize) * 100
         : 0;
 
+      const skippedImages = Object.values(skipReasons)
+        .reduce((total, count) => total + count, 0);
+
       setCompressionResult({
         originalSize,
         newSize,
         saved,
         percentage,
         replacedImages,
-        skippedImages
+        skippedImages,
+        skipReasons
       });
 
       setMessage(
@@ -1118,6 +1180,57 @@ function App() {
               <p>
                 Images skipped: {compressionResult.skippedImages}
               </p>
+
+              <div
+                style={{
+                  marginTop: 18,
+                  padding: 14,
+                  background: "#f5f5f5",
+                  borderRadius: 8
+                }}
+              >
+                <strong>Why images were skipped</strong>
+
+                <p>
+                  Masks or transparency:{" "}
+                  {compressionResult.skipReasons.masksOrTransparency}
+                </p>
+
+                <p>
+                  Unsupported image format:{" "}
+                  {compressionResult.skipReasons.unsupportedEncoding}
+                </p>
+
+                <p>
+                  Unsupported color space:{" "}
+                  {compressionResult.skipReasons.unsupportedColorSpace}
+                </p>
+
+                <p>
+                  Image read failed:{" "}
+                  {compressionResult.skipReasons.readFailed}
+                </p>
+
+                <p>
+                  Image decoding failed:{" "}
+                  {compressionResult.skipReasons.decodeFailed}
+                </p>
+
+                <p>
+                  No size reduction:{" "}
+                  {compressionResult.skipReasons.noSizeBenefit}
+                </p>
+
+                <p>
+                  Replacement failed:{" "}
+                  {compressionResult.skipReasons.replacementFailed}
+                </p>
+
+                <p>
+                  Other processing errors:{" "}
+                  {compressionResult.skipReasons.processingError}
+                </p>
+              </div>
             </div>
           )}
 
