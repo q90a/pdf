@@ -188,18 +188,19 @@ function App() {
 
       doc = loaded.value;
 
+      // Balanced compression settings.
       const settings = {
         low: {
           maxDimension: 3000,
           quality: 0.88
         },
         recommended: {
-          maxDimension: 2200,
-          quality: 0.76
+          maxDimension: 2000,
+          quality: 0.70
         },
         extreme: {
           maxDimension: 1400,
-          quality: 0.48
+          quality: 0.45
         }
       };
 
@@ -244,7 +245,7 @@ function App() {
         try {
           const masks = info.masks || {};
 
-          // Preserve images with transparency or masks.
+          // Preserve transparency and masks.
           if (
             masks.isStencilMask ||
             masks.softMask ||
@@ -267,7 +268,7 @@ function App() {
           const colorSpace = info.colorSpaceInfo?.family;
           const bits = Number(info.bitsPerComponent);
 
-          // Supported image formats.
+          // Only process supported color formats.
           const supportedColor =
             (colorSpace === "DeviceRGB" && bits === 8) ||
             (colorSpace === "DeviceGray" && bits === 8) ||
@@ -281,6 +282,7 @@ function App() {
             continue;
           }
 
+          // Avoid images with custom decode mappings.
           if (
             Array.isArray(info.decode) &&
             info.decode.length > 0
@@ -324,6 +326,7 @@ function App() {
             continue;
           }
 
+          // Resize only when the image exceeds the selected limit.
           const largestSide = Math.max(
             originalWidth,
             originalHeight
@@ -399,19 +402,17 @@ function App() {
                 await jpegBlob.arrayBuffer()
               );
 
-              // Compare the JPEG with the original stored image data.
-              let originalStoredSize = 0;
-
-              if (encoding === "jpeg") {
-                originalStoredSize =
-                  imageResult.value.data?.length || 0;
-              } else if (encoding === "samples") {
-                originalStoredSize = Number(info.streamLength);
-              }
+              /*
+               * Compare against the image data returned by readImage.
+               * This avoids using info.streamLength alone as a proxy
+               * for the original image data size.
+               */
+              const originalImageDataSize =
+                imageResult.value.data?.length || 0;
 
               if (
-                !Number.isFinite(originalStoredSize) ||
-                originalStoredSize <= 0
+                !Number.isFinite(originalImageDataSize) ||
+                originalImageDataSize <= 0
               ) {
                 skipReasons.invalidStreamLength++;
                 continue;
@@ -419,7 +420,8 @@ function App() {
 
               // Require at least 2% estimated reduction.
               if (
-                newImageBytes.length >= originalStoredSize * 0.98
+                newImageBytes.length >=
+                originalImageDataSize * 0.98
               ) {
                 skipReasons.noSizeBenefit++;
                 continue;
@@ -1209,7 +1211,7 @@ function App() {
                 </p>
 
                 <p>
-                  Invalid stream length:{" "}
+                  Invalid image data size:{" "}
                   {compressionResult.skipReasons.invalidStreamLength}
                 </p>
 
