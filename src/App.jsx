@@ -77,7 +77,8 @@ function App() {
       URL.revokeObjectURL(url);
       setMessage("Your PDF files have been merged successfully!");
     } catch (err) {
-      setError("Could not merge these files. Please check that they are valid, unencrypted PDF files.");
+      console.error(err);
+      setError("Merge error: " + err.message);
     } finally {
       setLoading(false);
     }
