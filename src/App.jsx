@@ -242,7 +242,6 @@ function App() {
         if (processed.has(key)) continue;
         processed.add(key);
 
-        // Create a diagnostic entry for every unique image.
         const diagnostic = {
           object: key,
           width: Number(info.width) || 0,
@@ -258,7 +257,7 @@ function App() {
 
         imageDiagnostics.push(diagnostic);
 
-        // Measure the raw stored stream independently.
+        // Measure the raw stored PDF image stream.
         try {
           const rawResult = doc.getRawStreamData(
             info.objId,
@@ -280,7 +279,6 @@ function App() {
           );
         }
 
-        // One helper keeps diagnostic decisions and skip counts aligned.
         const skipImage = (reason, counter) => {
           diagnostic.decision = reason;
           skipReasons[counter]++;
@@ -310,6 +308,16 @@ function App() {
             skipImage(
               "Unsupported image format",
               "unsupportedEncoding"
+            );
+            continue;
+          }
+
+          // Do not re-encode existing JPEG images.
+          // Their original compressed stream is already JPEG data.
+          if (encoding === "jpeg") {
+            skipImage(
+              "Original JPEG preserved",
+              "noSizeBenefit"
             );
             continue;
           }
@@ -407,6 +415,19 @@ function App() {
             continue;
           }
 
+          // The original stored stream size is required
+          // for a conservative replacement decision.
+          if (
+            diagnostic.storedBytes === null ||
+            diagnostic.storedBytes <= 0
+          ) {
+            skipImage(
+              "Original stored stream size unavailable",
+              "invalidStreamLength"
+            );
+            continue;
+          }
+
           const largestSide = Math.max(
             originalWidth,
             originalHeight
@@ -493,15 +514,15 @@ function App() {
 
               diagnostic.jpegBytes = newImageBytes.length;
 
-              // This comparison is retained for diagnosis only.
-              // It compares JPEG bytes with readImage data bytes,
-              // not necessarily with the original stored PDF stream.
+              // Compare the new JPEG with the original stored stream,
+              // not with the decoded image data.
+              // Keep a 2% safety margin to avoid negligible changes.
               if (
                 newImageBytes.length >=
-                originalImageDataSize * 0.98
+                diagnostic.storedBytes * 0.98
               ) {
                 skipImage(
-                  "No size reduction against decoded data",
+                  "No size reduction against original stored stream",
                   "noSizeBenefit"
                 );
                 continue;
