@@ -7,7 +7,10 @@ import createModule from "@soulehshaikh99/qpdf-wasm";
 import wasmUrl from "@soulehshaikh99/qpdf-wasm/dist/qpdf.wasm?url";
 
 import { createQpdfImageStreams } from "@lipoe/browser-qpdf";
-import { toImageBitmap } from "@lipoe/browser-qpdf/codecs";
+import {
+  canDecode,
+  toImageBitmap
+} from "@lipoe/browser-qpdf/codecs";
 import qpdfImageWasmUrl from "@lipoe/browser-qpdf/qpdf-image-stream.wasm?url";
 
 import {
@@ -241,6 +244,7 @@ function App() {
         try {
           const masks = info.masks || {};
 
+          // Preserve images that use transparency or masks.
           if (
             masks.isStencilMask ||
             masks.softMask ||
@@ -260,6 +264,8 @@ function App() {
             continue;
           }
 
+          // Conservative color support.
+          // Do not automatically convert CMYK or ICCBased images.
           if (
             info.colorSpaceInfo?.family !== "DeviceRGB" ||
             info.bitsPerComponent !== 8
@@ -273,6 +279,14 @@ function App() {
             info.decode.length > 0
           ) {
             skipReasons.unsupportedColorSpace++;
+            continue;
+          }
+
+          // Check whether this image has a supported decoding route.
+          const decodeCapability = canDecode(info);
+
+          if (!decodeCapability?.ok) {
+            skipReasons.decodeFailed++;
             continue;
           }
 
@@ -379,25 +393,25 @@ function App() {
                 await jpegBlob.arrayBuffer()
               );
 
-              // Do not compare JPEG output with decoded raw samples.
-              // Keep the original unless the replacement is worthwhile.
+              // JPEG input:
+              // readImage keeps the JPEG codec data, so compare
+              // the replacement with the existing JPEG payload.
               if (encoding === "jpeg") {
                 const oldJpegBytes = imageResult.value.data;
 
                 if (
+                  !oldJpegBytes ||
                   newImageBytes.length >= oldJpegBytes.length * 0.98
                 ) {
                   skipReasons.noSizeBenefit++;
                   continue;
                 }
               } else {
-                // Raw samples are not the original compressed stream.
-                // This comparison is not used to estimate stored PDF size.
-                // A conservative minimum output threshold avoids tiny images.
-                if (newImageBytes.length < 100) {
-                  skipReasons.noSizeBenefit++;
-                  continue;
-                }
+                // For samples encoding, the decoded sample data is
+                // not a reliable measure of the original stored stream.
+                // Do not replace it based on an unreliable size estimate.
+                skipReasons.noSizeBenefit++;
+                continue;
               }
 
               const replacement = doc.replaceImageStream(
