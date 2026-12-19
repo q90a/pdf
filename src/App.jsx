@@ -188,7 +188,6 @@ function App() {
 
       doc = loaded.value;
 
-      // Balanced compression settings.
       const settings = {
         low: {
           maxDimension: 3000,
@@ -234,6 +233,7 @@ function App() {
         processingError: 0
       };
 
+      const imageDiagnostics = [];
       const processed = new Set();
 
       for (const info of imagesResult.value) {
@@ -242,10 +242,53 @@ function App() {
         if (processed.has(key)) continue;
         processed.add(key);
 
+        // Create a diagnostic entry for every unique image.
+        const diagnostic = {
+          object: key,
+          width: Number(info.width) || 0,
+          height: Number(info.height) || 0,
+          encoding: info.encoding?.kind || "Unknown",
+          colorSpace: info.colorSpaceInfo?.family || "Unknown",
+          bitsPerComponent: info.bitsPerComponent ?? "Unknown",
+          storedBytes: null,
+          decodedBytes: null,
+          jpegBytes: null,
+          decision: "Inspection started"
+        };
+
+        imageDiagnostics.push(diagnostic);
+
+        // Measure the raw stored stream independently.
+        try {
+          const rawResult = doc.getRawStreamData(
+            info.objId,
+            info.generation
+          );
+
+          if (
+            rawResult?.ok &&
+            rawResult.value &&
+            typeof rawResult.value.length === "number"
+          ) {
+            diagnostic.storedBytes = rawResult.value.length;
+          }
+        } catch (diagnosticError) {
+          console.warn(
+            "Raw image stream measurement failed:",
+            key,
+            diagnosticError
+          );
+        }
+
+        // One helper keeps diagnostic decisions and skip counts aligned.
+        const skipImage = (reason, counter) => {
+          diagnostic.decision = reason;
+          skipReasons[counter]++;
+        };
+
         try {
           const masks = info.masks || {};
 
-          // Preserve transparency and masks.
           if (
             masks.isStencilMask ||
             masks.softMask ||
@@ -254,21 +297,26 @@ function App() {
             (masks.softMaskOf || []).length > 0 ||
             (masks.maskOf || []).length > 0
           ) {
-            skipReasons.masksOrTransparency++;
+            skipImage(
+              "Masks or transparency",
+              "masksOrTransparency"
+            );
             continue;
           }
 
           const encoding = info.encoding?.kind;
 
           if (encoding !== "jpeg" && encoding !== "samples") {
-            skipReasons.unsupportedEncoding++;
+            skipImage(
+              "Unsupported image format",
+              "unsupportedEncoding"
+            );
             continue;
           }
 
           const colorSpace = info.colorSpaceInfo?.family;
           const bits = Number(info.bitsPerComponent);
 
-          // Only process supported color formats.
           const supportedColor =
             (colorSpace === "DeviceRGB" && bits === 8) ||
             (colorSpace === "DeviceGray" && bits === 8) ||
@@ -278,23 +326,31 @@ function App() {
             );
 
           if (!supportedColor) {
-            skipReasons.unsupportedColorSpace++;
+            skipImage(
+              "Unsupported color space",
+              "unsupportedColorSpace"
+            );
             continue;
           }
 
-          // Avoid images with custom decode mappings.
           if (
             Array.isArray(info.decode) &&
             info.decode.length > 0
           ) {
-            skipReasons.unsupportedColorSpace++;
+            skipImage(
+              "Unsupported color space: custom decode mapping",
+              "unsupportedColorSpace"
+            );
             continue;
           }
 
           const decodeCapability = canDecode(info);
 
           if (!decodeCapability?.ok) {
-            skipReasons.decodeFailed++;
+            skipImage(
+              "Image decoding failed",
+              "decodeFailed"
+            );
             continue;
           }
 
@@ -307,7 +363,10 @@ function App() {
             originalWidth < 1 ||
             originalHeight < 1
           ) {
-            skipReasons.processingError++;
+            skipImage(
+              "Invalid image dimensions",
+              "processingError"
+            );
             continue;
           }
 
@@ -317,16 +376,37 @@ function App() {
           );
 
           if (!imageResult.ok) {
-            skipReasons.readFailed++;
+            skipImage(
+              "Image read failed",
+              "readFailed"
+            );
             continue;
           }
 
           if (imageResult.value.encoding?.kind !== encoding) {
-            skipReasons.readFailed++;
+            skipImage(
+              "Image read returned unexpected encoding",
+              "readFailed"
+            );
             continue;
           }
 
-          // Resize only when the image exceeds the selected limit.
+          const originalImageDataSize =
+            imageResult.value.data?.length || 0;
+
+          diagnostic.decodedBytes = originalImageDataSize;
+
+          if (
+            !Number.isFinite(originalImageDataSize) ||
+            originalImageDataSize <= 0
+          ) {
+            skipImage(
+              "Invalid image data size",
+              "invalidStreamLength"
+            );
+            continue;
+          }
+
           const largestSide = Math.max(
             originalWidth,
             originalHeight
@@ -358,7 +438,10 @@ function App() {
           );
 
           if (!bitmapResult.ok) {
-            skipReasons.decodeFailed++;
+            skipImage(
+              "Image decoding failed",
+              "decodeFailed"
+            );
             continue;
           }
 
@@ -373,7 +456,10 @@ function App() {
               const context = canvas.getContext("2d");
 
               if (!context) {
-                skipReasons.processingError++;
+                skipImage(
+                  "Canvas processing failed",
+                  "processingError"
+                );
                 continue;
               }
 
@@ -394,7 +480,10 @@ function App() {
               });
 
               if (!jpegBlob) {
-                skipReasons.processingError++;
+                skipImage(
+                  "JPEG encoding failed",
+                  "processingError"
+                );
                 continue;
               }
 
@@ -402,28 +491,19 @@ function App() {
                 await jpegBlob.arrayBuffer()
               );
 
-              /*
-               * Compare against the image data returned by readImage.
-               * This avoids using info.streamLength alone as a proxy
-               * for the original image data size.
-               */
-              const originalImageDataSize =
-                imageResult.value.data?.length || 0;
+              diagnostic.jpegBytes = newImageBytes.length;
 
-              if (
-                !Number.isFinite(originalImageDataSize) ||
-                originalImageDataSize <= 0
-              ) {
-                skipReasons.invalidStreamLength++;
-                continue;
-              }
-
-              // Require at least 2% estimated reduction.
+              // This comparison is retained for diagnosis only.
+              // It compares JPEG bytes with readImage data bytes,
+              // not necessarily with the original stored PDF stream.
               if (
                 newImageBytes.length >=
                 originalImageDataSize * 0.98
               ) {
-                skipReasons.noSizeBenefit++;
+                skipImage(
+                  "No size reduction against decoded data",
+                  "noSizeBenefit"
+                );
                 continue;
               }
 
@@ -441,11 +521,15 @@ function App() {
               );
 
               if (!replacement.ok) {
-                skipReasons.replacementFailed++;
+                skipImage(
+                  "Image replacement failed",
+                  "replacementFailed"
+                );
                 continue;
               }
 
               replacedImages++;
+              diagnostic.decision = "Optimized";
 
             } finally {
               canvas.width = 0;
@@ -465,7 +549,10 @@ function App() {
             imageError
           );
 
-          skipReasons.processingError++;
+          skipImage(
+            "Other processing error",
+            "processingError"
+          );
         }
       }
 
@@ -514,7 +601,8 @@ function App() {
         percentage,
         replacedImages,
         skippedImages,
-        skipReasons
+        skipReasons,
+        imageDiagnostics
       });
 
       if (newSize >= originalSize) {
@@ -1229,6 +1317,68 @@ function App() {
                   Other processing errors:{" "}
                   {compressionResult.skipReasons.processingError}
                 </p>
+              </div>
+
+              <div
+                style={{
+                  marginTop: 18,
+                  padding: 14,
+                  background: "#f5f5f5",
+                  borderRadius: 8,
+                  overflowX: "auto"
+                }}
+              >
+                <strong>Image diagnostics</strong>
+
+                <p style={{ fontSize: 13, color: "#666" }}>
+                  All sizes are in bytes. Stored stream is the raw PDF image stream.
+                  Decoded data is the data returned by the image reader.
+                </p>
+
+                {compressionResult.imageDiagnostics.map((item, index) => (
+                  <div
+                    key={`${item.object}-${index}`}
+                    style={{
+                      padding: 12,
+                      marginTop: 10,
+                      background: "#fff",
+                      borderRadius: 6,
+                      fontSize: 13,
+                      overflowWrap: "anywhere"
+                    }}
+                  >
+                    <strong>
+                      Image {index + 1} — {item.decision}
+                    </strong>
+
+                    <p>Object: {item.object}</p>
+                    <p>Dimensions: {item.width} × {item.height}</p>
+                    <p>Encoding: {item.encoding}</p>
+                    <p>Color space: {item.colorSpace}</p>
+                    <p>Bits per component: {item.bitsPerComponent}</p>
+
+                    <p>
+                      Stored stream:{" "}
+                      {item.storedBytes === null
+                        ? "Unavailable"
+                        : `${item.storedBytes.toLocaleString()} bytes`}
+                    </p>
+
+                    <p>
+                      Decoded data:{" "}
+                      {item.decodedBytes === null
+                        ? "Unavailable"
+                        : `${item.decodedBytes.toLocaleString()} bytes`}
+                    </p>
+
+                    <p>
+                      New JPEG:{" "}
+                      {item.jpegBytes === null
+                        ? "Not generated"
+                        : `${item.jpegBytes.toLocaleString()} bytes`}
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
           )}
