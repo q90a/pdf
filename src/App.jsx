@@ -1,11 +1,15 @@
 
 import React, { useState } from "react";
-import { PDFDocument } from "pdf-lib";
+import createModule from "@soulehshaikh99/qpdf-wasm";
+import wasmUrl from "@soulehshaikh99/qpdf-wasm/dist/qpdf.wasm?url";
+
 import {
   FileText, Files, Scissors, Minimize2, Image, RotateCw,
   ShieldCheck, Unlock, FileType, ArrowRight, UploadCloud,
   Zap, Lock, Globe, Menu, X, Download
 } from "lucide-react";
+
+import "./style.css";
 
 const tools = [
   { name: "Merge PDF", desc: "Combine multiple PDF files into one.", icon: Files },
@@ -58,61 +62,90 @@ function App() {
     setError("");
     setMessage("");
 
+    let qpdf;
+    const inputPaths = [];
+    let outputUrl = null;
+
     try {
-      const mergedPdf = await PDFDocument.create();
+      // Start QPDF WebAssembly
+      qpdf = await createModule({
+        locateFile: () => wasmUrl
+      });
 
-      for (const file of files) {
-        try {
-          const bytes = new Uint8Array(await file.arrayBuffer());
+      // Load selected PDFs into QPDF virtual filesystem
+      for (let i = 0; i < files.length; i++) {
+        const path = `/input_${i}.pdf`;
+        const bytes = new Uint8Array(
+          await files[i].arrayBuffer()
+        );
 
-          const pdf = await PDFDocument.load(bytes, {
-            ignoreEncryption: false
-          });
-
-          const pageIndices = pdf.getPageIndices();
-
-          if (pageIndices.length === 0) {
-            throw new Error("This PDF contains no pages.");
-          }
-
-          const copiedPages = await mergedPdf.copyPages(
-            pdf,
-            pageIndices
-          );
-
-          copiedPages.forEach(page => {
-            mergedPdf.addPage(page);
-          });
-        } catch (fileError) {
-          throw new Error(
-            "Problem with " + file.name + ": " + fileError.message
-          );
-        }
+        qpdf.FS.writeFile(path, bytes);
+        inputPaths.push(path);
       }
 
-      const mergedBytes = await mergedPdf.save();
+      // Merge all PDF files in their selected order
+      const args = [
+        "--empty",
+        "--pages",
+        ...inputPaths,
+        "--",
+        "/KivPDF-Merged.pdf"
+      ];
 
-      const blob = new Blob([mergedBytes], {
+      const exitCode = qpdf.callMain(args);
+
+      if (exitCode !== 0 && exitCode !== 3) {
+        throw new Error(
+          `QPDF failed with exit code ${exitCode}.`
+        );
+      }
+
+      // Read merged PDF
+      const output = qpdf.FS.readFile("/KivPDF-Merged.pdf");
+
+      const blob = new Blob([output], {
         type: "application/pdf"
       });
 
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
+      outputUrl = URL.createObjectURL(blob);
 
-      link.href = url;
+      const link = document.createElement("a");
+      link.href = outputUrl;
       link.download = "KivPDF-Merged.pdf";
 
       document.body.appendChild(link);
       link.click();
       link.remove();
 
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMessage(
+        exitCode === 3
+          ? "PDF merged, but QPDF reported warnings. Please check the result."
+          : "Your PDF files have been merged successfully!"
+      );
 
-      setMessage("Your PDF files have been merged successfully!");
     } catch (err) {
-      console.error("PDF merge error:", err);
-      setError("Merge error: " + (err.message || "Unknown error"));
+      console.error("QPDF merge error:", err);
+      setError(
+        "Merge error: " + (err.message || "Unknown error")
+      );
     } finally {
+      // Release temporary files and memory
+      if (qpdf) {
+        for (const path of inputPaths) {
+          try {
+            qpdf.FS.unlink(path);
+          } catch {}
+        }
+
+        try {
+          qpdf.FS.unlink("/KivPDF-Merged.pdf");
+        } catch {}
+      }
+
+      if (outputUrl) {
+        setTimeout(() => URL.revokeObjectURL(outputUrl), 60000);
+      }
+
       setLoading(false);
     }
   }
@@ -170,7 +203,10 @@ function App() {
                 type="file"
                 accept=".pdf,application/pdf"
                 multiple
-                onChange={event => addFiles(event.target.files)}
+                onChange={event => {
+                  addFiles(event.target.files);
+                  event.target.value = "";
+                }}
               />
             </label>
 
@@ -225,7 +261,7 @@ function App() {
                   style={{
                     marginTop: 18,
                     border: 0,
-                    cursor: "pointer"
+                    cursor: loading ? "wait" : "pointer"
                   }}
                 >
                   {loading ? "Merging PDFs..." : "Merge & Download PDF"}
@@ -345,6 +381,11 @@ function App() {
             </div>
           </div>
         </section>
+
+        <div className="ad-container">
+          <span>ADVERTISEMENT</span>
+          <div>Google AdSense</div>
+        </div>
       </main>
 
       <footer id="about">
