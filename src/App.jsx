@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { PDFDocument } from "pdf-lib";
 import JSZip from "jszip";
+
 import createModule from "@soulehshaikh99/qpdf-wasm";
 import wasmUrl from "@soulehshaikh99/qpdf-wasm/dist/qpdf.wasm?url";
 
@@ -133,6 +134,7 @@ function App() {
     } catch (err) {
       console.error("QPDF merge error:", err);
       setError("Merge error: " + (err.message || "Unknown error"));
+
     } finally {
       if (qpdf) {
         for (const path of inputPaths) {
@@ -154,6 +156,7 @@ function App() {
     }
   }
 
+  // COMPRESS PDF
   async function compressPDF() {
     if (!compressFile) {
       setError("Please select a PDF file first.");
@@ -165,7 +168,6 @@ function App() {
     setMessage("");
     setCompressionResult(null);
 
-    let engine;
     let doc;
     let outputUrl = null;
 
@@ -174,23 +176,34 @@ function App() {
         await compressFile.arrayBuffer()
       );
 
-      engine = await createQpdfImageStreams({
-        locateFile: (name) =>
+      const engine = await createQpdfImageStreams({
+        locateFile: name =>
           name.endsWith(".wasm") ? qpdfImageWasmUrl : name
       });
 
       const loaded = engine.loadPdf(originalBytes);
 
       if (!loaded.ok) {
-        throw new Error(loaded.error || "Could not load this PDF.");
+        throw new Error(
+          loaded.error || "Could not load this PDF."
+        );
       }
 
       doc = loaded.value;
 
       const settings = {
-        low: { maxDimension: 2600, quality: 0.88 },
-        recommended: { maxDimension: 1800, quality: 0.76 },
-        extreme: { maxDimension: 1400, quality: 0.62 }
+        low: {
+          maxDimension: 3000,
+          quality: 0.88
+        },
+        recommended: {
+          maxDimension: 2200,
+          quality: 0.76
+        },
+        extreme: {
+          maxDimension: 1400,
+          quality: 0.48
+        }
       };
 
       const selected = settings[compressionLevel];
@@ -199,14 +212,19 @@ function App() {
         throw new Error("Invalid compression level.");
       }
 
-      const imagesResult = doc.getImages({ recursive: true });
+      const imagesResult = doc.getImages({
+        recursive: true
+      });
 
       if (!imagesResult.ok) {
-        throw new Error(imagesResult.error || "Could not inspect PDF images.");
+        throw new Error(
+          imagesResult.error || "Could not inspect PDF images."
+        );
       }
 
       let replacedImages = 0;
       let skippedImages = 0;
+
       const processed = new Set();
 
       for (const info of imagesResult.value) {
@@ -217,14 +235,25 @@ function App() {
 
         const masks = info.masks || {};
 
+        // Keep images with masks or transparency unchanged.
         if (
-          info.encoding?.kind !== "jpeg" ||
-          info.colorSpaceInfo?.family !== "DeviceRGB" ||
           masks.isStencilMask ||
           masks.softMask ||
           masks.mask ||
           (masks.softMaskOf || []).length > 0 ||
-          (masks.maskOf || []).length > 0
+          (masks.maskOf || []).length > 0 ||
+          masks.softMaskInData
+        ) {
+          skippedImages++;
+          continue;
+        }
+
+        // Process JPEG and supported raw sample images.
+        const encoding = info.encoding?.kind;
+
+        if (
+          encoding !== "jpeg" &&
+          encoding !== "samples"
         ) {
           skippedImages++;
           continue;
@@ -243,7 +272,10 @@ function App() {
 
           const bitmapResult = await toImageBitmap(
             imageResult.value,
-            info
+            info,
+            {
+              resizeQuality: "high"
+            }
           );
 
           if (!bitmapResult.ok) {
@@ -259,12 +291,10 @@ function App() {
               bitmap.height
             );
 
-            const resizeNeeded =
-              largestSide > selected.maxDimension;
-
-            const scale = resizeNeeded
-              ? selected.maxDimension / largestSide
-              : 1;
+            const scale = Math.min(
+              1,
+              selected.maxDimension / largestSide
+            );
 
             const width = Math.max(
               1,
@@ -315,6 +345,8 @@ function App() {
               await jpegBlob.arrayBuffer()
             );
 
+            // Avoid replacing an image when the new image
+            // is not smaller than the decoded image data.
             if (
               newImageBytes.length >=
               imageResult.value.data.length
@@ -353,6 +385,7 @@ function App() {
             info.objId,
             imageError
           );
+
           skippedImages++;
         }
       }
@@ -364,7 +397,8 @@ function App() {
 
       if (!outputResult.ok) {
         throw new Error(
-          outputResult.error || "Could not create compressed PDF."
+          outputResult.error ||
+          "Could not create compressed PDF."
         );
       }
 
@@ -390,6 +424,7 @@ function App() {
       const originalSize = compressFile.size;
       const newSize = outputBytes.length;
       const saved = originalSize - newSize;
+
       const percentage = originalSize > 0
         ? (saved / originalSize) * 100
         : 0;
@@ -409,6 +444,7 @@ function App() {
 
     } catch (err) {
       console.error("PDF compression error:", err);
+
       setError(
         "Compression error: " +
         (err.message || "Unknown error")
@@ -446,19 +482,24 @@ function App() {
     }
   }
 
+  // SPLIT PDF
   function parsePageRanges(value, totalPages) {
     const pages = new Set();
     const parts = value.split(",").map(part => part.trim());
 
     if (!value.trim() || parts.some(part => !part)) {
-      throw new Error("Enter page numbers, for example: 1,3,5-8.");
+      throw new Error(
+        "Enter page numbers, for example: 1,3,5-8."
+      );
     }
 
     for (const part of parts) {
       const match = part.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
 
       if (!match) {
-        throw new Error("Invalid page range. Example: 1,3,5-8.");
+        throw new Error(
+          "Invalid page range. Example: 1,3,5-8."
+        );
       }
 
       const start = Number(match[1]);
@@ -493,7 +534,9 @@ function App() {
     let zipUrl = null;
 
     try {
-      const bytes = new Uint8Array(await splitFile.arrayBuffer());
+      const bytes = new Uint8Array(
+        await splitFile.arrayBuffer()
+      );
 
       const sourcePdf = await PDFDocument.load(bytes);
       const totalPages = sourcePdf.getPageCount();
@@ -505,16 +548,24 @@ function App() {
       let groups = [];
 
       if (splitMode === "extract") {
-        groups = [parsePageRanges(pageRanges, totalPages)];
+        groups = [
+          parsePageRanges(pageRanges, totalPages)
+        ];
+
       } else if (splitMode === "single") {
         groups = Array.from(
           { length: totalPages },
           (_, index) => [index + 1]
         );
+
       } else if (splitMode === "chunks") {
         const size = Number(pagesPerFile);
 
-        if (!Number.isInteger(size) || size < 1 || size > totalPages) {
+        if (
+          !Number.isInteger(size) ||
+          size < 1 ||
+          size > totalPages
+        ) {
           throw new Error(
             `Enter a number between 1 and ${totalPages}.`
           );
@@ -533,6 +584,7 @@ function App() {
 
           groups.push(group);
         }
+
       } else {
         throw new Error("Please select a valid split method.");
       }
@@ -542,6 +594,7 @@ function App() {
       });
 
       const inputPath = "/KivPDF-Split-Input.pdf";
+
       qpdf.FS.writeFile(inputPath, bytes);
       paths.push(inputPath);
 
@@ -564,7 +617,9 @@ function App() {
         ]);
 
         if (exitCode !== 0 && exitCode !== 3) {
-          throw new Error(`QPDF failed with exit code ${exitCode}.`);
+          throw new Error(
+            `QPDF failed with exit code ${exitCode}.`
+          );
         }
 
         const outputBytes = qpdf.FS.readFile(outputPath);
@@ -604,7 +659,10 @@ function App() {
 
     } catch (err) {
       console.error("PDF split error:", err);
-      setError("Split error: " + (err.message || "Unknown error"));
+
+      setError(
+        "Split error: " + (err.message || "Unknown error")
+      );
 
     } finally {
       if (qpdf) {
@@ -643,7 +701,9 @@ function App() {
     <div className="site">
       <header className="header">
         <a className="logo" href="#">
-          <span className="logo-icon"><FileText size={25} /></span>
+          <span className="logo-icon">
+            <FileText size={25} />
+          </span>
           <span>Kiv<span>PDF</span></span>
         </a>
 
@@ -700,8 +760,16 @@ function App() {
             </label>
 
             {files.length > 0 && (
-              <div style={{ width: "100%", marginTop: 20, textAlign: "left" }}>
-                <strong>{files.length} PDF file(s) selected</strong>
+              <div
+                style={{
+                  width: "100%",
+                  marginTop: 20,
+                  textAlign: "left"
+                }}
+              >
+                <strong>
+                  {files.length} PDF file(s) selected
+                </strong>
 
                 {files.map((file, index) => (
                   <div
@@ -741,9 +809,15 @@ function App() {
                   className="upload-button"
                   onClick={mergePDFs}
                   disabled={loading}
-                  style={{ marginTop: 18, border: 0, cursor: "pointer" }}
+                  style={{
+                    marginTop: 18,
+                    border: 0,
+                    cursor: "pointer"
+                  }}
                 >
-                  {loading ? "Merging PDFs..." : "Merge & Download PDF"}
+                  {loading
+                    ? "Merging PDFs..."
+                    : "Merge & Download PDF"}
                   {!loading && <Download size={17} />}
                 </button>
               </div>
@@ -755,9 +829,15 @@ function App() {
           </div>
 
           <div className="trust-row">
-            <span><ShieldCheck size={16} /> Secure Processing</span>
-            <span><Zap size={16} /> Fast & Easy</span>
-            <span><Globe size={16} /> Works Everywhere</span>
+            <span>
+              <ShieldCheck size={16} /> Secure Processing
+            </span>
+            <span>
+              <Zap size={16} /> Fast & Easy
+            </span>
+            <span>
+              <Globe size={16} /> Works Everywhere
+            </span>
           </div>
         </section>
 
@@ -766,6 +846,7 @@ function App() {
           <div>Google AdSense</div>
         </div>
 
+        {/* SPLIT SECTION */}
         <section
           className="upload-box"
           id="split"
@@ -780,7 +861,9 @@ function App() {
           </div>
 
           <h2>Split PDF files</h2>
-          <p>Extract pages or divide your PDF into smaller files.</p>
+          <p>
+            Extract pages or divide your PDF into smaller files.
+          </p>
 
           <label className="upload-button">
             Choose a PDF file
@@ -907,6 +990,7 @@ function App() {
           </button>
         </section>
 
+        {/* COMPRESS SECTION */}
         <section
           className="upload-box"
           id="compress"
@@ -921,7 +1005,9 @@ function App() {
           </div>
 
           <h2>Compress PDF files</h2>
-          <p>Reduce your PDF file size with simple compression settings.</p>
+          <p>
+            Reduce your PDF file size with simple compression settings.
+          </p>
 
           <label className="upload-button">
             Choose a PDF file
@@ -993,7 +1079,9 @@ function App() {
               cursor: loading ? "wait" : "pointer"
             }}
           >
-            {loading ? "Compressing PDF..." : "Compress & Download PDF"}
+            {loading
+              ? "Compressing PDF..."
+              : "Compress & Download PDF"}
             {!loading && <Download size={17} />}
           </button>
 
@@ -1041,7 +1129,11 @@ function App() {
         {message && (
           <p
             role="status"
-            style={{ color: "green", textAlign: "center", margin: 20 }}
+            style={{
+              color: "green",
+              textAlign: "center",
+              margin: 20
+            }}
           >
             {message}
           </p>
@@ -1050,12 +1142,17 @@ function App() {
         {error && (
           <p
             role="alert"
-            style={{ color: "red", textAlign: "center", margin: 20 }}
+            style={{
+              color: "red",
+              textAlign: "center",
+              margin: 20
+            }}
           >
             {error}
           </p>
         )}
 
+        {/* TOOLS */}
         <section className="tools-section" id="tools">
           <div className="section-heading">
             <div>
@@ -1081,7 +1178,8 @@ function App() {
                     const target =
                       tool.name === "Merge PDF" ? "merge" :
                       tool.name === "Split PDF" ? "split" :
-                      tool.name === "Compress PDF" ? "compress" : null;
+                      tool.name === "Compress PDF" ? "compress" :
+                      null;
 
                     if (target) {
                       document.getElementById(target)?.scrollIntoView({
@@ -1120,6 +1218,7 @@ function App() {
           <div>Google AdSense</div>
         </div>
 
+        {/* FEATURES */}
         <section className="features" id="features">
           <span className="eyebrow">WHY KIVPDF?</span>
           <h2>PDF work made effortless.</h2>
@@ -1153,7 +1252,9 @@ function App() {
 
       <footer id="about">
         <a className="logo footer-logo" href="#">
-          <span className="logo-icon"><FileText /></span>
+          <span className="logo-icon">
+            <FileText />
+          </span>
           KivPDF
         </a>
 
