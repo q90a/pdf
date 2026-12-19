@@ -1,21 +1,10 @@
 
-import React from "react";
+import React, { useState } from "react";
+import { PDFDocument } from "pdf-lib";
 import {
-  FileText,
-  Files,
-  Scissors,
-  Minimize2,
-  Image,
-  RotateCw,
-  ShieldCheck,
-  Unlock,
-  FileType,
-  ArrowRight,
-  UploadCloud,
-  Zap,
-  Lock,
-  Globe,
-  Menu
+  FileText, Files, Scissors, Minimize2, Image, RotateCw,
+  ShieldCheck, Unlock, FileType, ArrowRight, UploadCloud,
+  Zap, Lock, Globe, Menu, X, Download
 } from "lucide-react";
 
 const tools = [
@@ -30,6 +19,70 @@ const tools = [
 ];
 
 function App() {
+  const [files, setFiles] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  function addFiles(selectedFiles) {
+    const pdfFiles = Array.from(selectedFiles).filter(
+      file => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
+    );
+
+    setFiles(current => [...current, ...pdfFiles]);
+    setMessage("");
+    setError("");
+
+    if (pdfFiles.length !== selectedFiles.length) {
+      setError("Only PDF files are accepted.");
+    }
+  }
+
+  function removeFile(index) {
+    setFiles(current => current.filter((_, i) => i !== index));
+  }
+
+  async function mergePDFs() {
+    if (files.length < 2) {
+      setError("Please select at least 2 PDF files.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const mergedPdf = await PDFDocument.create();
+
+      for (const file of files) {
+        const bytes = await file.arrayBuffer();
+        const pdf = await PDFDocument.load(bytes);
+        const pages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+
+        pages.forEach(page => mergedPdf.addPage(page));
+      }
+
+      const mergedBytes = await mergedPdf.save();
+      const blob = new Blob([mergedBytes], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "KivPDF-Merged.pdf";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      URL.revokeObjectURL(url);
+      setMessage("Your PDF files have been merged successfully!");
+    } catch (err) {
+      setError("Could not merge these files. Please check that they are valid, unencrypted PDF files.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="site">
       <header className="header">
@@ -44,7 +97,7 @@ function App() {
           <a href="#about">About</a>
         </nav>
 
-        <a className="header-button" href="#tools">Get Started <ArrowRight size={16} /></a>
+        <a className="header-button" href="#merge">Get Started <ArrowRight size={16} /></a>
         <button className="menu-button" aria-label="Menu"><Menu /></button>
       </header>
 
@@ -54,15 +107,70 @@ function App() {
           <h1>All your PDF tools.<br /><span>One simple place.</span></h1>
           <p>Everything you need to work with PDF files. Free, easy to use, and secure.</p>
 
-          <div className="upload-box">
+          <div className="upload-box" id="merge">
             <div className="upload-icon"><UploadCloud size={36} /></div>
-            <h2>Drop your files here</h2>
-            <p>or choose a file from your device</p>
+            <h2>Merge PDF files</h2>
+            <p>Select two or more PDF files to combine them.</p>
+
             <label className="upload-button">
-              Choose Files
-              <input type="file" accept=".pdf,.jpg,.jpeg,.png" multiple />
+              Choose PDF Files
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                multiple
+                onChange={event => addFiles(event.target.files)}
+              />
             </label>
-            <small><Lock size={13} /> Your files are processed securely</small>
+
+            {files.length > 0 && (
+              <div style={{ width: "100%", marginTop: 20, textAlign: "left" }}>
+                <strong>{files.length} PDF file(s) selected</strong>
+
+                {files.map((file, index) => (
+                  <div
+                    key={`${file.name}-${index}`}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: 10,
+                      marginTop: 8,
+                      background: "#f3f3f3",
+                      borderRadius: 8
+                    }}
+                  >
+                    <span style={{ overflowWrap: "anywhere" }}>
+                      {index + 1}. {file.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeFile(index)}
+                      aria-label={`Remove ${file.name}`}
+                      style={{ border: 0, background: "transparent", cursor: "pointer" }}
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  className="upload-button"
+                  onClick={mergePDFs}
+                  disabled={loading}
+                  style={{ marginTop: 18, border: 0, cursor: "pointer" }}
+                >
+                  {loading ? "Merging PDFs..." : "Merge & Download PDF"}
+                  {!loading && <Download size={17} />}
+                </button>
+              </div>
+            )}
+
+            {message && <p role="status" style={{ color: "green", marginTop: 15 }}>{message}</p>}
+            {error && <p role="alert" style={{ color: "red", marginTop: 15 }}>{error}</p>}
+
+            <small><Lock size={13} /> Your files are processed in your browser</small>
           </div>
 
           <div className="trust-row">
@@ -91,7 +199,12 @@ function App() {
             {tools.map((tool) => {
               const Icon = tool.icon;
               return (
-                <article className="tool-card" key={tool.name}>
+                <article
+                  className="tool-card"
+                  key={tool.name}
+                  onClick={() => tool.name === "Merge PDF" && document.getElementById("merge")?.scrollIntoView({ behavior: "smooth" })}
+                  style={{ cursor: tool.name === "Merge PDF" ? "pointer" : "default" }}
+                >
                   <div className="tool-icon"><Icon size={23} /></div>
                   <h3>{tool.name}</h3>
                   <p>{tool.desc}</p>
