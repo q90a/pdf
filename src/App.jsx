@@ -25,21 +25,27 @@ function App() {
   const [error, setError] = useState("");
 
   function addFiles(selectedFiles) {
-    const pdfFiles = Array.from(selectedFiles).filter(
-      file => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
+    const selected = Array.from(selectedFiles || []);
+
+    const pdfFiles = selected.filter(
+      file =>
+        file.type === "application/pdf" ||
+        file.name.toLowerCase().endsWith(".pdf")
     );
 
     setFiles(current => [...current, ...pdfFiles]);
     setMessage("");
     setError("");
 
-    if (pdfFiles.length !== selectedFiles.length) {
+    if (pdfFiles.length !== selected.length) {
       setError("Only PDF files are accepted.");
     }
   }
 
   function removeFile(index) {
     setFiles(current => current.filter((_, i) => i !== index));
+    setError("");
+    setMessage("");
   }
 
   async function mergePDFs() {
@@ -56,29 +62,56 @@ function App() {
       const mergedPdf = await PDFDocument.create();
 
       for (const file of files) {
-        const bytes = await file.arrayBuffer();
-        const pdf = await PDFDocument.load(bytes);
-        const pages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
 
-        pages.forEach(page => mergedPdf.addPage(page));
+          const pdf = await PDFDocument.load(bytes, {
+            ignoreEncryption: false
+          });
+
+          const pageIndices = pdf.getPageIndices();
+
+          if (pageIndices.length === 0) {
+            throw new Error("This PDF contains no pages.");
+          }
+
+          const copiedPages = await mergedPdf.copyPages(
+            pdf,
+            pageIndices
+          );
+
+          copiedPages.forEach(page => {
+            mergedPdf.addPage(page);
+          });
+        } catch (fileError) {
+          throw new Error(
+            "Problem with " + file.name + ": " + fileError.message
+          );
+        }
       }
 
       const mergedBytes = await mergedPdf.save();
-      const blob = new Blob([mergedBytes], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
 
+      const blob = new Blob([mergedBytes], {
+        type: "application/pdf"
+      });
+
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
+
       link.href = url;
       link.download = "KivPDF-Merged.pdf";
+
       document.body.appendChild(link);
       link.click();
       link.remove();
 
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
       setMessage("Your PDF files have been merged successfully!");
     } catch (err) {
-      console.error(err);
-      setError("Merge error: " + err.message);
+      console.error("PDF merge error:", err);
+      setError("Merge error: " + (err.message || "Unknown error"));
     } finally {
       setLoading(false);
     }
@@ -98,18 +131,36 @@ function App() {
           <a href="#about">About</a>
         </nav>
 
-        <a className="header-button" href="#merge">Get Started <ArrowRight size={16} /></a>
-        <button className="menu-button" aria-label="Menu"><Menu /></button>
+        <a className="header-button" href="#merge">
+          Get Started <ArrowRight size={16} />
+        </a>
+
+        <button className="menu-button" aria-label="Menu">
+          <Menu />
+        </button>
       </header>
 
       <main>
         <section className="hero">
-          <div className="eyebrow"><Zap size={15} /> SIMPLE. FAST. SECURE.</div>
-          <h1>All your PDF tools.<br /><span>One simple place.</span></h1>
-          <p>Everything you need to work with PDF files. Free, easy to use, and secure.</p>
+          <div className="eyebrow">
+            <Zap size={15} /> SIMPLE. FAST. SECURE.
+          </div>
+
+          <h1>
+            All your PDF tools.<br />
+            <span>One simple place.</span>
+          </h1>
+
+          <p>
+            Everything you need to work with PDF files.
+            Free, easy to use, and secure.
+          </p>
 
           <div className="upload-box" id="merge">
-            <div className="upload-icon"><UploadCloud size={36} /></div>
+            <div className="upload-icon">
+              <UploadCloud size={36} />
+            </div>
+
             <h2>Merge PDF files</h2>
             <p>Select two or more PDF files to combine them.</p>
 
@@ -124,8 +175,14 @@ function App() {
             </label>
 
             {files.length > 0 && (
-              <div style={{ width: "100%", marginTop: 20, textAlign: "left" }}>
-                <strong>{files.length} PDF file(s) selected</strong>
+              <div style={{
+                width: "100%",
+                marginTop: 20,
+                textAlign: "left"
+              }}>
+                <strong>
+                  {files.length} PDF file(s) selected
+                </strong>
 
                 {files.map((file, index) => (
                   <div
@@ -144,11 +201,16 @@ function App() {
                     <span style={{ overflowWrap: "anywhere" }}>
                       {index + 1}. {file.name}
                     </span>
+
                     <button
                       type="button"
                       onClick={() => removeFile(index)}
                       aria-label={`Remove ${file.name}`}
-                      style={{ border: 0, background: "transparent", cursor: "pointer" }}
+                      style={{
+                        border: 0,
+                        background: "transparent",
+                        cursor: "pointer"
+                      }}
                     >
                       <X size={18} />
                     </button>
@@ -160,7 +222,11 @@ function App() {
                   className="upload-button"
                   onClick={mergePDFs}
                   disabled={loading}
-                  style={{ marginTop: 18, border: 0, cursor: "pointer" }}
+                  style={{
+                    marginTop: 18,
+                    border: 0,
+                    cursor: "pointer"
+                  }}
                 >
                   {loading ? "Merging PDFs..." : "Merge & Download PDF"}
                   {!loading && <Download size={17} />}
@@ -168,10 +234,27 @@ function App() {
               </div>
             )}
 
-            {message && <p role="status" style={{ color: "green", marginTop: 15 }}>{message}</p>}
-            {error && <p role="alert" style={{ color: "red", marginTop: 15 }}>{error}</p>}
+            {message && (
+              <p role="status" style={{
+                color: "green",
+                marginTop: 15
+              }}>
+                {message}
+              </p>
+            )}
 
-            <small><Lock size={13} /> Your files are processed in your browser</small>
+            {error && (
+              <p role="alert" style={{
+                color: "red",
+                marginTop: 15
+              }}>
+                {error}
+              </p>
+            )}
+
+            <small>
+              <Lock size={13} /> Your files are processed in your browser
+            </small>
           </div>
 
           <div className="trust-row">
@@ -193,23 +276,40 @@ function App() {
               <h2>Everything you need</h2>
               <p>Powerful PDF tools, made simple.</p>
             </div>
-            <a href="#tools">Explore tools <ArrowRight size={16} /></a>
+
+            <a href="#tools">
+              Explore tools <ArrowRight size={16} />
+            </a>
           </div>
 
           <div className="tools-grid">
-            {tools.map((tool) => {
+            {tools.map(tool => {
               const Icon = tool.icon;
+
               return (
                 <article
                   className="tool-card"
                   key={tool.name}
-                  onClick={() => tool.name === "Merge PDF" && document.getElementById("merge")?.scrollIntoView({ behavior: "smooth" })}
-                  style={{ cursor: tool.name === "Merge PDF" ? "pointer" : "default" }}
+                  onClick={() =>
+                    tool.name === "Merge PDF" &&
+                    document.getElementById("merge")?.scrollIntoView({
+                      behavior: "smooth"
+                    })
+                  }
+                  style={{
+                    cursor: tool.name === "Merge PDF" ? "pointer" : "default"
+                  }}
                 >
-                  <div className="tool-icon"><Icon size={23} /></div>
+                  <div className="tool-icon">
+                    <Icon size={23} />
+                  </div>
+
                   <h3>{tool.name}</h3>
                   <p>{tool.desc}</p>
-                  <span className="card-arrow"><ArrowRight size={18} /></span>
+
+                  <span className="card-arrow">
+                    <ArrowRight size={18} />
+                  </span>
                 </article>
               );
             })}
@@ -224,19 +324,41 @@ function App() {
         <section className="features" id="features">
           <span className="eyebrow">WHY KIVPDF?</span>
           <h2>PDF work made effortless.</h2>
+
           <div className="feature-grid">
-            <div><ShieldCheck /><h3>Privacy First</h3><p>Your documents deserve secure handling.</p></div>
-            <div><Zap /><h3>Lightning Fast</h3><p>Simple tools with a smooth experience.</p></div>
-            <div><Globe /><h3>Anywhere Access</h3><p>Use KivPDF on desktop, tablet, or mobile.</p></div>
+            <div>
+              <ShieldCheck />
+              <h3>Privacy First</h3>
+              <p>Your documents deserve secure handling.</p>
+            </div>
+
+            <div>
+              <Zap />
+              <h3>Lightning Fast</h3>
+              <p>Simple tools with a smooth experience.</p>
+            </div>
+
+            <div>
+              <Globe />
+              <h3>Anywhere Access</h3>
+              <p>Use KivPDF on desktop, tablet, or mobile.</p>
+            </div>
           </div>
         </section>
       </main>
 
       <footer id="about">
-        <a className="logo footer-logo" href="#"><span className="logo-icon"><FileText /></span>KivPDF</a>
+        <a className="logo footer-logo" href="#">
+          <span className="logo-icon"><FileText /></span>
+          KivPDF
+        </a>
+
         <p>Simple PDF tools for everyone.</p>
+
         <div className="footer-bottom">
-          <span>© {new Date().getFullYear()} KivPDF. All rights reserved.</span>
+          <span>
+            © {new Date().getFullYear()} KivPDF. All rights reserved.
+          </span>
           <span>Privacy · Terms · Contact</span>
         </div>
       </footer>
