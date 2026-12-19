@@ -1,3 +1,4 @@
+
 {
   "name": "kivpdf",
   "version": "1.0.0",
@@ -12,6 +13,7 @@
     "lucide-react": "^0.468.0",
     "pdf-lib": "^1.17.1",
     "@soulehshaikh99/qpdf-wasm": "0.4.1",
+    "jszip": "3.10.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
