@@ -23,6 +23,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const tools = [
   { name: "Merge PDF", desc: "Combine multiple PDF files into one.", icon: Files },
   { name: "Split PDF", desc: "Separate pages into individual files.", icon: Scissors },
+  { name: "Organize PDF", desc: "Reorder or remove PDF pages.", icon: Files },
   { name: "Compress PDF", desc: "Reduce PDF file size easily.", icon: Minimize2 },
   { name: "PDF to JPG", desc: "Convert PDF pages into images.", icon: Image },
   { name: "Rotate PDF", desc: "Rotate PDF pages in seconds.", icon: RotateCw },
@@ -38,6 +39,12 @@ function App() {
   const [splitMode, setSplitMode] = useState("extract");
   const [pageRanges, setPageRanges] = useState("1-3");
   const [pagesPerFile, setPagesPerFile] = useState(10);
+
+  // ORGANIZE PDF STATES
+  const [organizeFile, setOrganizeFile] = useState(null);
+  const [organizeOrder, setOrganizeOrder] = useState("");
+  const [organizeResult, setOrganizeResult] = useState(null);
+  const [organizeError, setOrganizeError] = useState("");
 
   const [compressFile, setCompressFile] = useState(null);
   const [compressionLevel, setCompressionLevel] = useState("recommended");
@@ -134,6 +141,13 @@ function App() {
       setSplitFile(null);
       setSplitResult(null);
       setSplitError("");
+    }
+
+    if (type === "organize") {
+      setOrganizeFile(null);
+      setOrganizeOrder("");
+      setOrganizeResult(null);
+      setOrganizeError("");
     }
 
     if (type === "compress") {
@@ -691,7 +705,114 @@ function App() {
     );
   }
 
-  // PDF TO JPG
+  // ORGANIZE PDF
+  function selectOrganizeFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(isPdf);
+
+    setOrganizeFile(file || null);
+    setOrganizeResult(null);
+    setOrganizeError("");
+
+    if (!file && selectedFiles?.length) {
+      setOrganizeError("Please select a valid PDF file.");
+      setOrganizeOrder("");
+      return;
+    }
+
+    if (file) {
+      file.arrayBuffer()
+        .then(bytes => PDFDocument.load(new Uint8Array(bytes)))
+        .then(pdf => {
+          const total = pdf.getPageCount();
+
+          if (total < 1) {
+            throw new Error("This PDF has no pages.");
+          }
+
+          setOrganizeOrder(
+            Array.from({ length: total }, (_, i) => i + 1).join(",")
+          );
+        })
+        .catch(err => {
+          console.error("PDF page inspection error:", err);
+          setOrganizeError("Could not read this PDF file.");
+        });
+    } else {
+      setOrganizeOrder("");
+    }
+  }
+
+  async function organizePDF() {
+    if (loading) return;
+
+    if (!organizeFile) {
+      setOrganizeError("Please select a PDF file first.");
+      return;
+    }
+
+    setLoading("organize");
+    setOrganizeError("");
+    setOrganizeResult(null);
+
+    try {
+      const bytes = new Uint8Array(await organizeFile.arrayBuffer());
+      const sourcePdf = await PDFDocument.load(bytes);
+      const totalPages = sourcePdf.getPageCount();
+
+      const order = organizeOrder
+        .split(",")
+        .map(value => value.trim())
+        .filter(Boolean)
+        .map(Number);
+
+      if (!order.length) {
+        throw new Error("Enter at least one page number.");
+      }
+
+      if (order.some(page =>
+        !Number.isInteger(page) || page < 1 || page > totalPages
+      )) {
+        throw new Error(
+          `Page numbers must be between 1 and ${totalPages}.`
+        );
+      }
+
+      if (new Set(order).size !== order.length) {
+        throw new Error("You cannot use the same page number more than once.");
+      }
+
+      const outputPdf = await PDFDocument.create();
+      const copiedPages = await outputPdf.copyPages(
+        sourcePdf,
+        order.map(page => page - 1)
+      );
+
+      copiedPages.forEach(page => outputPdf.addPage(page));
+
+      const outputBytes = await outputPdf.save();
+
+      if (!outputBytes || outputBytes.length < 5) {
+        throw new Error("Could not create the organized PDF.");
+      }
+
+      setOrganizeResult({
+        title: "PDF pages organized successfully!",
+        detail: `${order.length} page(s) saved in your selected order.`,
+        blob: new Blob([outputBytes], { type: "application/pdf" }),
+        filename: organizeFile.name.replace(/\.pdf$/i, "-organized.pdf"),
+        downloadLabel: "Download organized PDF",
+        anotherLabel: "Organize another PDF"
+      });
+    } catch (err) {
+      console.error("PDF organization error:", err);
+      setOrganizeError(
+        "Organization error: " + (err.message || "Unknown error")
+      );
+    } finally {
+      setLoading("");
+    }
+  }
+    // PDF TO JPG
   function selectImagePdf(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setImageFile(file || null);
@@ -887,7 +1008,8 @@ function App() {
       setLoading("");
     }
   }
-    // ROTATE PDF
+
+  // ROTATE PDF
   function selectRotateFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setRotateFile(file || null);
@@ -1387,6 +1509,85 @@ function App() {
           />
         </section>
 
+        {/* ORGANIZE PDF */}
+        <section className="upload-box" id="organize" style={{
+          maxWidth: 700, margin: "40px auto", padding: 30
+        }}>
+          <div className="upload-icon"><Files size={36} /></div>
+          <h2>Organize PDF</h2>
+          <p>Reorder pages or remove unwanted pages from your PDF.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={event => {
+                selectOrganizeFile(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+
+          {organizeFile && (
+            <div style={{ marginTop: 20, textAlign: "left" }}>
+              <p style={{ overflowWrap: "anywhere" }}>
+                <FileText size={16} /> {organizeFile.name}
+              </p>
+
+              <label htmlFor="organizeOrder">
+                Page order
+              </label>
+
+              <input
+                id="organizeOrder"
+                type="text"
+                value={organizeOrder}
+                onChange={event => {
+                  setOrganizeOrder(event.target.value);
+                  setOrganizeResult(null);
+                }}
+                placeholder="Example: 3,1,2,4"
+                style={{
+                  display: "block",
+                  width: "100%",
+                  padding: 12,
+                  marginTop: 8,
+                  boxSizing: "border-box"
+                }}
+              />
+
+              <small>
+                Enter page numbers separated by commas.
+                Remove a number to delete that page.
+              </small>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="upload-button"
+            onClick={organizePDF}
+            disabled={!!loading || !organizeFile}
+            style={{
+              marginTop: 22,
+              border: 0,
+              cursor: loading ? "wait" : "pointer",
+              opacity: loading || !organizeFile ? 0.6 : 1
+            }}
+          >
+            {loading === "organize"
+              ? "Organizing PDF..."
+              : "Organize PDF"}
+          </button>
+
+          <ResultMessage
+            result={organizeResult}
+            error={organizeError}
+            onAnother={() => tryAnother("organize")}
+          />
+        </section>
+
         {/* COMPRESS PDF */}
         <section className="upload-box" id="compress" style={{
           maxWidth: 700, margin: "40px auto", padding: 30
@@ -1867,6 +2068,7 @@ function App() {
                     const targets = {
                       "Merge PDF": "merge",
                       "Split PDF": "split",
+                      "Organize PDF": "organize",
                       "Compress PDF": "compress",
                       "PDF to JPG": "pdf-to-jpg",
                       "JPG to PDF": "jpg-to-pdf",
@@ -1885,9 +2087,9 @@ function App() {
                   }}
                   style={{
                     cursor: [
-                      "Merge PDF", "Split PDF", "Compress PDF",
-                      "PDF to JPG", "JPG to PDF", "Rotate PDF",
-                      "Protect PDF", "Unlock PDF"
+                      "Merge PDF", "Split PDF", "Organize PDF",
+                      "Compress PDF", "PDF to JPG", "JPG to PDF",
+                      "Rotate PDF", "Protect PDF", "Unlock PDF"
                     ].includes(tool.name) ? "pointer" : "default"
                   }}
                 >
