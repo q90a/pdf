@@ -100,6 +100,19 @@ header,
   color: #777;
 }
 
+.logo-icon {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+  background: #f7f7f7;
+  color: #000;
+  flex-shrink: 0;
+}
+
 nav,
 .header-nav {
   display: flex;
@@ -163,6 +176,7 @@ nav a:hover,
 ================================ */
 
 .upload-box {
+  width: calc(100% - 40px);
   max-width: 780px;
   min-height: 280px;
   margin: 38px auto;
@@ -203,6 +217,18 @@ nav a:hover,
   border: 1px solid #ddd;
   border-radius: 10px;
   background: #fff;
+}
+
+/* ================================
+   ORGANIZE PDF
+================================ */
+
+.organize-box {
+  width: calc(100% - 50px);
+  max-width: 780px;
+  min-height: 280px;
+  margin: 38px auto;
+  padding: 35px 25px;
 }
 
 /* ================================
@@ -305,6 +331,29 @@ input[type="search"]:focus {
   box-shadow: 0 0 0 3px #0000000c;
 }
 
+.tools-search {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto 32px;
+  position: relative;
+}
+
+.tools-search input {
+  height: 54px;
+  padding: 0 22px;
+  border: 1px solid #e5e5e5;
+  border-radius: 14px;
+  background: #fafafa;
+  color: #111;
+  outline: none;
+}
+
+.tools-search input:focus {
+  border-color: #111;
+  background: #fff;
+  box-shadow: 0 0 0 4px #00000008;
+}
+
 /* ================================
    TOOLS GRID
 ================================ */
@@ -316,6 +365,7 @@ input[type="search"]:focus {
 }
 
 .tool-card {
+  min-width: 0;
   min-height: 165px;
   padding: 22px 19px;
   border: 1px solid #e8e8e8;
@@ -330,6 +380,7 @@ input[type="search"]:focus {
   cursor: pointer;
   transition: .25s ease;
   box-shadow: 0 2px 8px #00000005;
+  overflow-wrap: anywhere;
 }
 
 .tool-card:hover {
@@ -452,6 +503,7 @@ input[type="search"]:focus {
 ================================ */
 
 .tool-workspace {
+  width: calc(100% - 40px);
   max-width: 1000px;
   margin: 40px auto;
   padding: 30px;
@@ -484,6 +536,7 @@ input[type="search"]:focus {
 }
 
 .tool-workspace button {
+  min-height: 40px;
   margin: 8px 5px 8px 0;
 }
 
@@ -496,23 +549,28 @@ input[type="search"]:focus {
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   gap: 15px;
   margin: 25px 0;
+  align-items: start;
 }
 
 .page-card {
+  min-width: 0;
   padding: 10px;
   border: 1px solid #e5e5e5;
   border-radius: 13px;
   background: #fafafa;
   text-align: center;
+  overflow: hidden;
 }
 
 .page-card canvas,
 .page-card img {
   display: block;
+  width: 100%;
   max-width: 100%;
   height: auto;
   margin: 0 auto 10px;
   background: #fff;
+  object-fit: contain;
 }
 
 .page-card button {
@@ -521,6 +579,38 @@ input[type="search"]:focus {
   border-radius: 8px;
   background: #fff;
   color: #111;
+}
+
+/* ================================
+   ADVERTISEMENT PLACEHOLDERS
+================================ */
+
+.ad-container {
+  width: min(100% - 40px, 970px);
+  min-height: 110px;
+  margin: 30px auto;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px dashed #dedede;
+  border-radius: 14px;
+  background: #fafafa;
+  color: #999;
+  text-align: center;
+}
+
+.ad-container span {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.ad-container div {
+  font-size: 13px;
+  color: #aaa;
 }
 
 /* ================================
@@ -573,6 +663,12 @@ footer a:hover {
   color: #ccc;
 }
 
+footer .logo-icon {
+  border-color: #333;
+  background: #171717;
+  color: #fff;
+}
+
 /* ================================
    GENERAL
 ================================ */
@@ -583,6 +679,13 @@ section {
 
 .hidden {
   display: none !important;
+}
+
+.tool-card:focus-visible,
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 3px;
 }
 
 /* ================================
@@ -621,6 +724,12 @@ section {
     font-size: 24px;
   }
 
+  .logo-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
   nav,
   .header-nav {
     width: 100%;
@@ -649,14 +758,22 @@ section {
   }
 
   .upload-box {
+    width: calc(100% - 30px);
     min-height: 230px;
-    margin: 25px 15px;
+    margin: 25px auto;
     padding: 25px 15px;
     border-radius: 17px;
   }
 
   .upload-box h2 {
     font-size: 20px;
+  }
+
+  .organize-box {
+    width: calc(100% - 30px);
+    min-height: 230px;
+    margin: 25px auto;
+    padding: 25px 15px;
   }
 
   .tools-section {
@@ -694,6 +811,10 @@ section {
     font-size: 19px;
   }
 
+  .tools-search {
+    margin-bottom: 24px;
+  }
+
   .categories {
     gap: 8px;
   }
@@ -722,13 +843,20 @@ section {
   }
 
   .tool-workspace {
-    margin: 20px 10px;
+    width: calc(100% - 20px);
+    margin: 20px auto;
     padding: 17px;
     border-radius: 15px;
   }
 
   .pages-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ad-container {
+    width: calc(100% - 30px);
+    min-height: 90px;
+    margin: 22px auto;
   }
 
   footer {
