@@ -1,6 +1,6 @@
 
 import React, { useState } from "react";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, degrees } from "pdf-lib";
 import JSZip from "jszip";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -34,6 +34,7 @@ const tools = [
 
 function App() {
   const [files, setFiles] = useState([]);
+
   const [splitFile, setSplitFile] = useState(null);
   const [splitMode, setSplitMode] = useState("extract");
   const [pageRanges, setPageRanges] = useState("1-3");
@@ -46,7 +47,14 @@ function App() {
   const [imageResult, setImageResult] = useState(null);
   const [imageError, setImageError] = useState("");
 
+  const [rotateFile, setRotateFile] = useState(null);
+  const [rotateAngle, setRotateAngle] = useState(90);
+  const [rotatePages, setRotatePages] = useState("all");
+  const [rotateResult, setRotateResult] = useState(null);
+  const [rotateError, setRotateError] = useState("");
+
   const [loading, setLoading] = useState("");
+
   const [mergeResult, setMergeResult] = useState(null);
   const [splitResult, setSplitResult] = useState(null);
   const [compressResult, setCompressResult] = useState(null);
@@ -123,6 +131,14 @@ function App() {
       setImageResult(null);
       setImageError("");
     }
+
+    if (type === "rotate") {
+      setRotateFile(null);
+      setRotateResult(null);
+      setRotateError("");
+      setRotatePages("all");
+      setRotateAngle(90);
+    }
   }
 
   function ResultMessage({ result, error, onAnother }) {
@@ -192,6 +208,7 @@ function App() {
                     marginBottom: 10
                   }}
                 />
+
                 <strong style={{
                   display: "block",
                   fontSize: 13,
@@ -200,6 +217,7 @@ function App() {
                 }}>
                   {image.name}
                 </strong>
+
                 <button
                   type="button"
                   onClick={() => downloadBlob(image.blob, image.name)}
@@ -245,6 +263,7 @@ function App() {
                   </strong>
                   <small>{file.pages} page(s)</small>
                 </div>
+
                 <button
                   type="button"
                   onClick={() => downloadSplitFile(file)}
@@ -280,12 +299,14 @@ function App() {
                 {(result.compression.originalSize / (1024 * 1024)).toFixed(2)} MB
               </strong>
             </div>
+
             <div style={{ background: "#fff", padding: 10, borderRadius: 8 }}>
               <small>After</small>
               <strong style={{ display: "block", marginTop: 5 }}>
                 {(result.compression.newSize / (1024 * 1024)).toFixed(2)} MB
               </strong>
             </div>
+
             <div style={{ background: "#fff", padding: 10, borderRadius: 8 }}>
               <small>Saved</small>
               <strong style={{ display: "block", marginTop: 5 }}>
@@ -739,6 +760,78 @@ function App() {
     }
   }
 
+  // ROTATE PDF
+  function selectRotateFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(isPdf);
+    setRotateFile(file || null);
+    setRotateResult(null);
+    setRotateError(
+      !file && selectedFiles?.length
+        ? "Please select a valid PDF file."
+        : ""
+    );
+  }
+
+  async function rotatePDF() {
+    if (loading) return;
+
+    if (!rotateFile) {
+      setRotateError("Please select a PDF file first.");
+      return;
+    }
+
+    setLoading("rotate");
+    setRotateError("");
+    setRotateResult(null);
+
+    try {
+      const bytes = new Uint8Array(await rotateFile.arrayBuffer());
+      const pdf = await PDFDocument.load(bytes);
+      const pages = pdf.getPages();
+
+      if (!pages.length) {
+        throw new Error("This PDF has no pages.");
+      }
+
+      let selectedPages = [];
+
+      if (rotatePages.trim().toLowerCase() === "all") {
+        selectedPages = pages.map((_, index) => index);
+      } else {
+        selectedPages = parsePageRanges(rotatePages, pages.length)
+          .map(page => page - 1);
+      }
+
+      selectedPages.forEach(index => {
+        const page = pages[index];
+        const currentAngle = page.getRotation().angle;
+        page.setRotation(
+          degrees((currentAngle + Number(rotateAngle)) % 360)
+        );
+      });
+
+      const outputBytes = await pdf.save();
+
+      if (!outputBytes || outputBytes.length < 5) {
+        throw new Error("Could not create the rotated PDF.");
+      }
+
+      setRotateResult({
+        title: "PDF pages rotated successfully!",
+        detail: `${selectedPages.length} page(s) rotated by ${rotateAngle} degrees.`,
+        blob: new Blob([outputBytes], { type: "application/pdf" }),
+        filename: rotateFile.name.replace(/\.pdf$/i, "-rotated.pdf"),
+        downloadLabel: "Download rotated PDF",
+        anotherLabel: "Rotate another PDF"
+      });
+    } catch (err) {
+      console.error("PDF rotation error:", err);
+      setRotateError("Rotation error: " + (err.message || "Unknown error"));
+    } finally {
+      setLoading("");
+    }
+  }
+
   return (
     <div className="site">
       <header className="header">
@@ -814,6 +907,7 @@ function App() {
                     <span style={{ overflowWrap: "anywhere" }}>
                       {index + 1}. {file.name}
                     </span>
+
                     <button
                       type="button"
                       onClick={() => removeFile(index)}
@@ -908,12 +1002,14 @@ function App() {
                 onChange={() => setSplitMode("extract")} />
               {" "}Extract selected pages into one PDF
             </label>
+
             <label>
               <input type="radio" name="splitMode"
                 checked={splitMode === "single"}
                 onChange={() => setSplitMode("single")} />
               {" "}Each page as a separate PDF
             </label>
+
             <label>
               <input type="radio" name="splitMode"
                 checked={splitMode === "chunks"}
@@ -1014,12 +1110,14 @@ function App() {
                 onChange={() => setCompressionLevel("low")} />
               {" "}Low – preserve original images
             </label>
+
             <label>
               <input type="radio" name="compressionLevel"
                 checked={compressionLevel === "recommended"}
                 onChange={() => setCompressionLevel("recommended")} />
               {" "}Recommended – safe document optimization
             </label>
+
             <label>
               <input type="radio" name="compressionLevel"
                 checked={compressionLevel === "extreme"}
@@ -1098,6 +1196,94 @@ function App() {
           />
         </section>
 
+        {/* ROTATE PDF */}
+        <section className="upload-box" id="rotate" style={{
+          maxWidth: 700, margin: "40px auto", padding: 30
+        }}>
+          <div className="upload-icon"><RotateCw size={36} /></div>
+          <h2>Rotate PDF</h2>
+          <p>Rotate all pages or selected pages in your PDF.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={event => {
+                selectRotateFile(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+
+          {rotateFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {rotateFile.name} ·{" "}
+              {(rotateFile.size / (1024 * 1024)).toFixed(2)} MB
+            </p>
+          )}
+
+          <div style={{
+            display: "grid",
+            gap: 12,
+            marginTop: 22,
+            textAlign: "left"
+          }}>
+            <label htmlFor="rotatePages">Pages to rotate</label>
+
+            <input
+              id="rotatePages"
+              type="text"
+              value={rotatePages}
+              onChange={event => setRotatePages(event.target.value)}
+              placeholder="all or 1,3,5-8"
+              style={{
+                padding: 12,
+                width: "100%",
+                boxSizing: "border-box"
+              }}
+            />
+
+            <small>
+              Enter "all" or page numbers such as 1,3,5-8.
+            </small>
+
+            <label htmlFor="rotateAngle">Rotation angle</label>
+
+            <select
+              id="rotateAngle"
+              value={rotateAngle}
+              onChange={event => setRotateAngle(Number(event.target.value))}
+              style={{ padding: 12 }}
+            >
+              <option value={90}>90° clockwise</option>
+              <option value={180}>180°</option>
+              <option value={270}>270° clockwise</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            className="upload-button"
+            onClick={rotatePDF}
+            disabled={!!loading || !rotateFile}
+            style={{
+              marginTop: 22,
+              border: 0,
+              cursor: loading ? "wait" : "pointer",
+              opacity: loading || !rotateFile ? 0.6 : 1
+            }}
+          >
+            {loading === "rotate" ? "Rotating PDF..." : "Rotate PDF"}
+          </button>
+
+          <ResultMessage
+            result={rotateResult}
+            error={rotateError}
+            onAnother={() => tryAnother("rotate")}
+          />
+        </section>
+
         {/* TOOLS */}
         <section className="tools-section" id="tools">
           <div className="section-heading">
@@ -1122,7 +1308,8 @@ function App() {
                       "Merge PDF": "merge",
                       "Split PDF": "split",
                       "Compress PDF": "compress",
-                      "PDF to JPG": "pdf-to-jpg"
+                      "PDF to JPG": "pdf-to-jpg",
+                      "Rotate PDF": "rotate"
                     };
 
                     const target = targets[tool.name];
@@ -1135,7 +1322,8 @@ function App() {
                   }}
                   style={{
                     cursor: [
-                      "Merge PDF", "Split PDF", "Compress PDF", "PDF to JPG"
+                      "Merge PDF", "Split PDF", "Compress PDF",
+                      "PDF to JPG", "Rotate PDF"
                     ].includes(tool.name) ? "pointer" : "default"
                   }}
                 >
@@ -1165,11 +1353,13 @@ function App() {
               <h3>Privacy First</h3>
               <p>Your documents deserve secure handling.</p>
             </div>
+
             <div>
               <Zap />
               <h3>Lightning Fast</h3>
               <p>Simple tools with a smooth experience.</p>
             </div>
+
             <div>
               <Globe />
               <h3>Anywhere Access</h3>
@@ -1189,7 +1379,9 @@ function App() {
           <span className="logo-icon"><FileText /></span>
           KivPDF
         </a>
+
         <p>Simple PDF tools for everyone.</p>
+
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} KivPDF. All rights reserved.</span>
           <span>Privacy · Terms · Contact</span>
