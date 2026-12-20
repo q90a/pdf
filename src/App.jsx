@@ -13,7 +13,8 @@ import qpdfImageWasmUrl from "@lipoe/browser-qpdf/qpdf-image-stream.wasm?url";
 import {
   FileText, Files, Scissors, Minimize2, Image, RotateCw,
   ShieldCheck, Unlock, FileType, ArrowRight, UploadCloud,
-  Zap, Lock, Globe, Menu, X, Download, CheckCircle2, RefreshCw
+  Zap, Lock, Globe, Menu, X, Download, CheckCircle2, RefreshCw,
+  Trash2, GripVertical
 } from "lucide-react";
 
 import "./style.css";
@@ -42,9 +43,10 @@ function App() {
 
   // ORGANIZE PDF STATES
   const [organizeFile, setOrganizeFile] = useState(null);
-  const [organizeOrder, setOrganizeOrder] = useState("");
+  const [organizePages, setOrganizePages] = useState([]);
   const [organizeResult, setOrganizeResult] = useState(null);
   const [organizeError, setOrganizeError] = useState("");
+  const [organizeDraggedId, setOrganizeDraggedId] = useState(null);
 
   const [compressFile, setCompressFile] = useState(null);
   const [compressionLevel, setCompressionLevel] = useState("recommended");
@@ -145,7 +147,8 @@ function App() {
 
     if (type === "organize") {
       setOrganizeFile(null);
-      setOrganizeOrder("");
+      setOrganizePages([]);
+      setOrganizeDraggedId(null);
       setOrganizeResult(null);
       setOrganizeError("");
     }
@@ -705,48 +708,143 @@ function App() {
     );
   }
 
-  // ORGANIZE PDF
-  function selectOrganizeFile(selectedFiles) {
+  // ORGANIZE PDF - CREATE PAGE THUMBNAILS
+  async function selectOrganizeFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
 
     setOrganizeFile(file || null);
+    setOrganizePages([]);
     setOrganizeResult(null);
     setOrganizeError("");
 
     if (!file && selectedFiles?.length) {
       setOrganizeError("Please select a valid PDF file.");
-      setOrganizeOrder("");
       return;
     }
 
-    if (file) {
-      file.arrayBuffer()
-        .then(bytes => PDFDocument.load(new Uint8Array(bytes)))
-        .then(pdf => {
-          const total = pdf.getPageCount();
+    if (!file) return;
 
-          if (total < 1) {
-            throw new Error("This PDF has no pages.");
-          }
+    setLoading("organize-preview");
 
-          setOrganizeOrder(
-            Array.from({ length: total }, (_, i) => i + 1).join(",")
-          );
-        })
-        .catch(err => {
-          console.error("PDF page inspection error:", err);
-          setOrganizeError("Could not read this PDF file.");
+    let pdf;
+
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+
+      pdf = await pdfjsLib.getDocument({
+        data: bytes
+      }).promise;
+
+      const pages = [];
+
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        const page = await pdf.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 0.42 });
+
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+          throw new Error("Your browser could not create page previews.");
+        }
+
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+
+        await page.render({
+          canvasContext: context,
+          viewport
+        }).promise;
+
+        pages.push({
+          id: pageNumber,
+          rotation: 0,
+          thumbnail: canvas.toDataURL("image/jpeg", 0.78)
         });
-    } else {
-      setOrganizeOrder("");
+
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup();
+      }
+
+      setOrganizePages(pages);
+    } catch (err) {
+      console.error("PDF preview error:", err);
+      setOrganizeError(
+        "Could not create page previews. " +
+        (err.message || "Please try another PDF.")
+      );
+    } finally {
+      if (pdf) {
+        try { await pdf.destroy(); } catch {}
+      }
+      setLoading("");
     }
   }
 
+  // REMOVE ONE PAGE
+  function removeOrganizePage(pageId) {
+    setOrganizePages(current =>
+      current.filter(page => page.id !== pageId)
+    );
+    setOrganizeResult(null);
+    setOrganizeError("");
+  }
+
+  // ROTATE ONE PAGE
+  function rotateOrganizePage(pageId) {
+    setOrganizePages(current =>
+      current.map(page =>
+        page.id === pageId
+          ? { ...page, rotation: (page.rotation + 90) % 360 }
+          : page
+      )
+    );
+    setOrganizeResult(null);
+  }
+
+  // DRAG AND DROP PAGE ORDER
+  function moveOrganizePage(targetId) {
+    if (
+      organizeDraggedId === null ||
+      organizeDraggedId === targetId
+    ) {
+      setOrganizeDraggedId(null);
+      return;
+    }
+
+    setOrganizePages(current => {
+      const updated = [...current];
+      const fromIndex = updated.findIndex(
+        page => page.id === organizeDraggedId
+      );
+      const toIndex = updated.findIndex(
+        page => page.id === targetId
+      );
+
+      if (fromIndex === -1 || toIndex === -1) return current;
+
+      const [movedPage] = updated.splice(fromIndex, 1);
+      updated.splice(toIndex, 0, movedPage);
+
+      return updated;
+    });
+
+    setOrganizeDraggedId(null);
+    setOrganizeResult(null);
+  }
+
+  // ORGANIZE PDF - SAVE
   async function organizePDF() {
     if (loading) return;
 
     if (!organizeFile) {
       setOrganizeError("Please select a PDF file first.");
+      return;
+    }
+
+    if (!organizePages.length) {
+      setOrganizeError("Keep at least one page in your PDF.");
       return;
     }
 
@@ -757,37 +855,24 @@ function App() {
     try {
       const bytes = new Uint8Array(await organizeFile.arrayBuffer());
       const sourcePdf = await PDFDocument.load(bytes);
-      const totalPages = sourcePdf.getPageCount();
-
-      const order = organizeOrder
-        .split(",")
-        .map(value => value.trim())
-        .filter(Boolean)
-        .map(Number);
-
-      if (!order.length) {
-        throw new Error("Enter at least one page number.");
-      }
-
-      if (order.some(page =>
-        !Number.isInteger(page) || page < 1 || page > totalPages
-      )) {
-        throw new Error(
-          `Page numbers must be between 1 and ${totalPages}.`
-        );
-      }
-
-      if (new Set(order).size !== order.length) {
-        throw new Error("You cannot use the same page number more than once.");
-      }
 
       const outputPdf = await PDFDocument.create();
+
       const copiedPages = await outputPdf.copyPages(
         sourcePdf,
-        order.map(page => page - 1)
+        organizePages.map(page => page.id - 1)
       );
 
-      copiedPages.forEach(page => outputPdf.addPage(page));
+      copiedPages.forEach((page, index) => {
+        const rotation = organizePages[index].rotation;
+        const currentAngle = page.getRotation().angle;
+
+        page.setRotation(
+          degrees((currentAngle + rotation) % 360)
+        );
+
+        outputPdf.addPage(page);
+      });
 
       const outputBytes = await outputPdf.save();
 
@@ -797,7 +882,7 @@ function App() {
 
       setOrganizeResult({
         title: "PDF pages organized successfully!",
-        detail: `${order.length} page(s) saved in your selected order.`,
+        detail: `${organizePages.length} page(s) saved in your selected order.`,
         blob: new Blob([outputBytes], { type: "application/pdf" }),
         filename: organizeFile.name.replace(/\.pdf$/i, "-organized.pdf"),
         downloadLabel: "Download organized PDF",
@@ -812,8 +897,9 @@ function App() {
       setLoading("");
     }
   }
-    // PDF TO JPG
-  function selectImagePdf(selectedFiles) {
+
+  // PDF TO JPG
+    function selectImagePdf(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setImageFile(file || null);
     setImageResult(null);
@@ -1511,11 +1597,14 @@ function App() {
 
         {/* ORGANIZE PDF */}
         <section className="upload-box" id="organize" style={{
-          maxWidth: 700, margin: "40px auto", padding: 30
+          maxWidth: 900, margin: "40px auto", padding: 30
         }}>
           <div className="upload-icon"><Files size={36} /></div>
           <h2>Organize PDF</h2>
-          <p>Reorder pages or remove unwanted pages from your PDF.</p>
+          <p>
+            Drag pages to reorder them, rotate individual pages,
+            or remove pages you do not need.
+          </p>
 
           <label className="upload-button">
             Choose a PDF file
@@ -1535,32 +1624,185 @@ function App() {
                 <FileText size={16} /> {organizeFile.name}
               </p>
 
-              <label htmlFor="organizeOrder">
-                Page order
-              </label>
+              {loading === "organize-preview" && (
+                <p style={{
+                  padding: 16,
+                  background: "#f5f5f5",
+                  borderRadius: 8
+                }}>
+                  Creating page previews...
+                </p>
+              )}
 
-              <input
-                id="organizeOrder"
-                type="text"
-                value={organizeOrder}
-                onChange={event => {
-                  setOrganizeOrder(event.target.value);
-                  setOrganizeResult(null);
-                }}
-                placeholder="Example: 3,1,2,4"
-                style={{
-                  display: "block",
-                  width: "100%",
-                  padding: 12,
-                  marginTop: 8,
-                  boxSizing: "border-box"
-                }}
-              />
+              {organizePages.length > 0 && (
+                <>
+                  <div style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    margin: "20px 0 14px"
+                  }}>
+                    <strong>
+                      {organizePages.length} page(s) selected
+                    </strong>
 
-              <small>
-                Enter page numbers separated by commas.
-                Remove a number to delete that page.
-              </small>
+                    <small>
+                      Drag and drop pages to change their order.
+                    </small>
+                  </div>
+
+                  <div style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(145px, 1fr))",
+                    gap: 14,
+                    width: "100%"
+                  }}>
+                    {organizePages.map((page, index) => (
+                      <div
+                        key={page.id}
+                        draggable
+                        onDragStart={() => setOrganizeDraggedId(page.id)}
+                        onDragOver={event => event.preventDefault()}
+                        onDrop={event => {
+                          event.preventDefault();
+                          moveOrganizePage(page.id);
+                        }}
+                        onDragEnd={() => setOrganizeDraggedId(null)}
+                        style={{
+                          minWidth: 0,
+                          padding: 10,
+                          border: organizeDraggedId === page.id
+                            ? "2px dashed #555"
+                            : "1px solid #ddd",
+                          borderRadius: 10,
+                          background: organizeDraggedId === page.id
+                            ? "#f0f0f0"
+                            : "#fff",
+                          opacity: organizeDraggedId === page.id ? 0.5 : 1,
+                          cursor: "grab",
+                          textAlign: "center",
+                          transition: "opacity 0.15s ease"
+                        }}
+                      >
+                        <div style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 5,
+                          marginBottom: 8
+                        }}>
+                          <span style={{
+                            fontSize: 13,
+                            fontWeight: 700,
+                            color: "#333"
+                          }}>
+                            Page {index + 1}
+                          </span>
+
+                          <GripVertical size={17} color="#777" />
+                        </div>
+
+                        <div style={{
+                          height: 175,
+                          display: "flex",
+                          justifyContent: "center",
+                          alignItems: "center",
+                          overflow: "hidden",
+                          background: "#f3f3f3",
+                          borderRadius: 6,
+                          padding: 5
+                        }}>
+                          <img
+                            src={page.thumbnail}
+                            alt={`Original page ${page.id}`}
+                            draggable={false}
+                            style={{
+                              maxWidth: "100%",
+                              maxHeight: "100%",
+                              objectFit: "contain",
+                              transform: `rotate(${page.rotation}deg)`,
+                              transition: "transform 0.2s ease"
+                            }}
+                          />
+                        </div>
+
+                        <small style={{
+                          display: "block",
+                          margin: "8px 0",
+                          color: "#666"
+                        }}>
+                          Original page {page.id}
+                        </small>
+
+                        <div style={{
+                          display: "flex",
+                          justifyContent: "center",
+                          gap: 8
+                        }}>
+                          <button
+                            type="button"
+                            title="Rotate page clockwise"
+                            aria-label={`Rotate page ${index + 1}`}
+                            onClick={() => rotateOrganizePage(page.id)}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              width: 38,
+                              height: 36,
+                              border: "1px solid #ddd",
+                              borderRadius: 7,
+                              background: "#fff",
+                              cursor: "pointer"
+                            }}
+                          >
+                            <RotateCw size={17} />
+                          </button>
+
+                          <button
+                            type="button"
+                            title="Delete page"
+                            aria-label={`Delete page ${index + 1}`}
+                            onClick={() => removeOrganizePage(page.id)}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              width: 38,
+                              height: 36,
+                              border: "1px solid #f0caca",
+                              borderRadius: 7,
+                              background: "#fff5f5",
+                              color: "#c62828",
+                              cursor: "pointer"
+                            }}
+                          >
+                            <Trash2 size={17} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {organizePages.length === 0 && (
+                    <p>No pages left. Select another PDF to continue.</p>
+                  )}
+
+                  <p style={{
+                    marginTop: 16,
+                    padding: 12,
+                    background: "#f5f5f5",
+                    borderRadius: 8,
+                    fontSize: 13,
+                    color: "#555"
+                  }}>
+                    Tip: Hold a page and drag it to another position.
+                    The new order will be used when you save the PDF.
+                  </p>
+                </>
+              )}
             </div>
           )}
 
@@ -1568,17 +1810,26 @@ function App() {
             type="button"
             className="upload-button"
             onClick={organizePDF}
-            disabled={!!loading || !organizeFile}
+            disabled={
+              !!loading ||
+              !organizeFile ||
+              organizePages.length === 0
+            }
             style={{
               marginTop: 22,
               border: 0,
               cursor: loading ? "wait" : "pointer",
-              opacity: loading || !organizeFile ? 0.6 : 1
+              opacity:
+                loading ||
+                !organizeFile ||
+                organizePages.length === 0
+                  ? 0.6
+                  : 1
             }}
           >
             {loading === "organize"
-              ? "Organizing PDF..."
-              : "Organize PDF"}
+              ? "Saving PDF..."
+              : "Save Organized PDF"}
           </button>
 
           <ResultMessage
