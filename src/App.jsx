@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import { PDFDocument, degrees } from "pdf-lib";
 import JSZip from "jszip";
@@ -28,26 +29,22 @@ const tools = [
   { name: "Remove Pages", desc: "Delete unwanted pages from a PDF.", icon: Trash2 },
   { name: "Extract Pages", desc: "Extract selected pages from a PDF.", icon: FileText },
   { name: "Rotate PDF", desc: "Rotate PDF pages in seconds.", icon: RotateCw, target: "rotate", active: true },
-
   { name: "Compress PDF", desc: "Reduce PDF file size easily.", icon: Minimize2, target: "compress", active: true },
   { name: "Repair PDF", desc: "Try to repair damaged PDF documents.", icon: ShieldCheck },
   { name: "OCR PDF", desc: "Recognize text inside scanned PDF files.", icon: Search },
   { name: "Flatten PDF", desc: "Flatten forms and annotations.", icon: FileText },
   { name: "PDF to PDF/A", desc: "Convert documents to PDF/A format.", icon: FileType },
-
   { name: "JPG to PDF", desc: "Turn images into PDF files.", icon: FileType, target: "jpg-to-pdf", active: true },
   { name: "Word to PDF", desc: "Convert Word documents into PDF.", icon: FileText },
   { name: "Excel to PDF", desc: "Convert Excel spreadsheets into PDF.", icon: FileText },
   { name: "PowerPoint to PDF", desc: "Convert presentations into PDF.", icon: FileText },
   { name: "HTML to PDF", desc: "Convert web pages and HTML into PDF.", icon: Globe },
-
   { name: "PDF to JPG", desc: "Convert PDF pages into images.", icon: Image, target: "pdf-to-jpg", active: true },
   { name: "PDF to PNG", desc: "Convert PDF pages into PNG images.", icon: Image },
   { name: "PDF to Word", desc: "Convert PDF documents into Word.", icon: FileText },
   { name: "PDF to Excel", desc: "Extract PDF tables into Excel.", icon: FileText },
   { name: "PDF to PowerPoint", desc: "Convert PDF pages into slides.", icon: FileText },
   { name: "Extract Images", desc: "Extract images embedded in a PDF.", icon: Image },
-
   { name: "Edit PDF", desc: "Edit text and content in PDF files.", icon: FileText },
   { name: "Add Page Numbers", desc: "Add page numbers to your PDF.", icon: FileText },
   { name: "Watermark PDF", desc: "Add a watermark to PDF pages.", icon: FileText },
@@ -57,7 +54,6 @@ const tools = [
   { name: "Redact PDF", desc: "Hide sensitive information in a PDF.", icon: Lock },
   { name: "Edit Metadata", desc: "Edit PDF title and document details.", icon: FileText },
   { name: "Compare PDF", desc: "Compare two PDF documents.", icon: Files },
-
   { name: "Protect PDF", desc: "Secure your PDF documents.", icon: ShieldCheck, target: "protect", active: true },
   { name: "Unlock PDF", desc: "Remove PDF restrictions.", icon: Unlock, target: "unlock", active: true }
 ];
@@ -80,7 +76,6 @@ function App() {
   const [organizeDraggedId, setOrganizeDraggedId] = useState(null);
 
   const [compressFile, setCompressFile] = useState(null);
-
   const [imageFile, setImageFile] = useState(null);
   const [imageResult, setImageResult] = useState(null);
   const [imageError, setImageError] = useState("");
@@ -107,11 +102,9 @@ function App() {
   const [unlockError, setUnlockError] = useState("");
 
   const [loading, setLoading] = useState("");
-
   const [mergeResult, setMergeResult] = useState(null);
   const [splitResult, setSplitResult] = useState(null);
   const [compressResult, setCompressResult] = useState(null);
-
   const [mergeError, setMergeError] = useState("");
   const [splitError, setSplitError] = useState("");
   const [compressError, setCompressError] = useState("");
@@ -124,7 +117,6 @@ function App() {
   function addFiles(selectedFiles) {
     const selected = Array.from(selectedFiles || []);
     const pdfFiles = selected.filter(isPdf);
-
     setFiles(current => [...current, ...pdfFiles]);
     setMergeResult(null);
     setMergeError(
@@ -142,16 +134,13 @@ function App() {
 
   function downloadBlob(blob, filename) {
     if (!blob) return;
-
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-
     link.href = url;
     link.download = filename;
     document.body.appendChild(link);
     link.click();
     link.remove();
-
     window.setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
@@ -166,13 +155,11 @@ function App() {
       setMergeResult(null);
       setMergeError("");
     }
-
     if (type === "split") {
       setSplitFile(null);
       setSplitResult(null);
       setSplitError("");
     }
-
     if (type === "organize") {
       setOrganizeFile(null);
       setOrganizePages([]);
@@ -180,25 +167,21 @@ function App() {
       setOrganizeResult(null);
       setOrganizeError("");
     }
-
     if (type === "compress") {
       setCompressFile(null);
       setCompressResult(null);
       setCompressError("");
     }
-
     if (type === "image") {
       setImageFile(null);
       setImageResult(null);
       setImageError("");
     }
-
     if (type === "jpg") {
       setJpgFiles([]);
       setJpgResult(null);
       setJpgError("");
     }
-
     if (type === "rotate") {
       setRotateFile(null);
       setRotateResult(null);
@@ -206,7 +189,6 @@ function App() {
       setRotatePages("all");
       setRotateAngle(90);
     }
-
     if (type === "protect") {
       setProtectFile(null);
       setProtectPassword("");
@@ -214,7 +196,6 @@ function App() {
       setProtectResult(null);
       setProtectError("");
     }
-
     if (type === "unlock") {
       setUnlockFile(null);
       setUnlockPassword("");
@@ -376,7 +357,6 @@ function App() {
     setLoading("merge");
     setMergeError("");
     setMergeResult(null);
-
     let qpdf;
     const inputPaths = [];
 
@@ -435,7 +415,6 @@ function App() {
     setLoading("compress");
     setCompressError("");
     setCompressResult(null);
-
     let doc;
 
     try {
@@ -779,7 +758,8 @@ function App() {
       setLoading("");
     }
   }
-    function selectImagePdf(selectedFiles) {
+
+  function selectImagePdf(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setImageFile(file || null);
     setImageResult(null);
@@ -1149,7 +1129,7 @@ function App() {
   }
 
   return (
-    <div className="site">
+    <div className="site" lang="en" dir="ltr">
       <header className="header">
         <a className="logo" href="#">
           <span className="logo-icon"><Layers size={25} /></span>
@@ -1229,7 +1209,7 @@ function App() {
 
         <div className="ad-container">
           <span>ADVERTISEMENT</span>
-          <div>Ad Space</div>
+          <div>Google AdSense</div>
         </div>
 
         {/* SPLIT PDF */}
@@ -1691,7 +1671,7 @@ function App() {
 
         <div className="ad-container">
           <span>ADVERTISEMENT</span>
-          <div>Ad Space</div>
+          <div>Google AdSense</div>
         </div>
 
         {/* FEATURES */}
@@ -1719,7 +1699,7 @@ function App() {
 
         <div className="ad-container">
           <span>ADVERTISEMENT</span>
-          <div>Ad Space</div>
+          <div>Google AdSense</div>
         </div>
       </main>
 
