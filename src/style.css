@@ -175,7 +175,8 @@ nav a:hover,
    UPLOAD AREA
 ================================ */
 
-.upload-box {
+.upload-box,
+.organize-box {
   width: calc(100% - 40px);
   max-width: 780px;
   min-height: 280px;
@@ -193,42 +194,34 @@ nav a:hover,
   transition: .25s ease;
 }
 
-.upload-box:hover {
+.upload-box:hover,
+.organize-box:hover {
   border-color: #111;
   background: #f5f5f5;
 }
 
-.upload-box h2 {
+.upload-box h2,
+.organize-box h2 {
   margin: 0;
   font-size: 23px;
   font-weight: 800;
   color: #111;
 }
 
-.upload-box p {
+.upload-box p,
+.organize-box p {
   color: var(--muted);
   margin: 0;
   font-size: 14px;
 }
 
-.upload-box input[type="file"] {
+.upload-box input[type="file"],
+.organize-box input[type="file"] {
   max-width: 100%;
   padding: 12px;
   border: 1px solid #ddd;
   border-radius: 10px;
   background: #fff;
-}
-
-/* ================================
-   ORGANIZE PDF
-================================ */
-
-.organize-box {
-  width: calc(100% - 50px);
-  max-width: 780px;
-  min-height: 280px;
-  margin: 38px auto;
-  padding: 35px 25px;
 }
 
 /* ================================
@@ -314,7 +307,7 @@ button:disabled {
 .tools-search input,
 input[type="search"] {
   width: 100%;
-  height: 52px;
+  min-height: 52px;
   padding: 0 20px;
   border: 1px solid #dedede;
   border-radius: 999px;
@@ -339,7 +332,7 @@ input[type="search"]:focus {
 }
 
 .tools-search input {
-  height: 54px;
+  min-height: 54px;
   padding: 0 22px;
   border: 1px solid #e5e5e5;
   border-radius: 14px;
@@ -365,6 +358,7 @@ input[type="search"]:focus {
 }
 
 .tool-card {
+  position: relative;
   min-width: 0;
   min-height: 165px;
   padding: 22px 19px;
@@ -380,6 +374,7 @@ input[type="search"]:focus {
   cursor: pointer;
   transition: .25s ease;
   box-shadow: 0 2px 8px #00000005;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
@@ -388,6 +383,10 @@ input[type="search"]:focus {
   background: #fafafa;
   box-shadow: 0 12px 30px #0000000c;
   transform: translateY(-4px);
+}
+
+.tool-card:active {
+  transform: scale(.98);
 }
 
 .tool-card h3 {
@@ -415,6 +414,7 @@ input[type="search"]:focus {
   background: #f0f0f0;
   color: #000;
   font-size: 23px;
+  flex-shrink: 0;
 }
 
 /* ================================
@@ -511,6 +511,7 @@ input[type="search"]:focus {
   border-radius: 20px;
   background: #fff;
   box-shadow: 0 10px 35px #00000008;
+  overflow: hidden;
 }
 
 .tool-workspace h2 {
@@ -586,8 +587,8 @@ input[type="search"]:focus {
 ================================ */
 
 .ad-container {
-  width: min(100% - 40px, 970px);
   min-height: 110px;
+  width: min(100% - 40px, 970px);
   margin: 30px auto;
   padding: 18px;
   display: flex;
@@ -757,7 +758,8 @@ a:focus-visible {
     font-size: 14px;
   }
 
-  .upload-box {
+  .upload-box,
+  .organize-box {
     width: calc(100% - 30px);
     min-height: 230px;
     margin: 25px auto;
@@ -765,15 +767,9 @@ a:focus-visible {
     border-radius: 17px;
   }
 
-  .upload-box h2 {
+  .upload-box h2,
+  .organize-box h2 {
     font-size: 20px;
-  }
-
-  .organize-box {
-    width: calc(100% - 30px);
-    min-height: 230px;
-    margin: 25px auto;
-    padding: 25px 15px;
   }
 
   .tools-section {
@@ -813,6 +809,11 @@ a:focus-visible {
 
   .tools-search {
     margin-bottom: 24px;
+  }
+
+  .tools-search input {
+    width: 100%;
+    min-height: 54px;
   }
 
   .categories {
