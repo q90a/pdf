@@ -1,19 +1,26 @@
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+/* ================================
+   KivPDF — FUTURE BLACK & WHITE
+================================ */
 
 :root {
   font-family: 'Inter', Arial, sans-serif;
-  color: #252525;
+  color: #111;
   background: #fff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --primary: #e5322d;
-  --primary-dark: #c92520;
-  --text: #252525;
+
+  --primary: #000;
+  --primary-dark: #292929;
+  --text: #111;
   --muted: #777;
   --border: #e8e8e8;
   --surface: #fff;
-  --soft: #f7f7f7;
+  --soft: #f6f6f6;
+  --radius: 16px;
+  --shadow: 0 8px 30px rgba(0,0,0,.06);
 }
 
 * {
@@ -29,6 +36,7 @@ body {
   min-width: 320px;
   background: #fff;
   color: var(--text);
+  letter-spacing: -.2px;
 }
 
 button,
@@ -47,21 +55,33 @@ a {
   text-decoration: none;
 }
 
-/* HEADER */
+img {
+  max-width: 100%;
+}
+
+::selection {
+  background: #111;
+  color: #fff;
+}
+
+/* ================================
+   HEADER
+================================ */
 
 header,
 .header {
   width: 100%;
-  min-height: 76px;
+  min-height: 78px;
   padding: 0 5%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  background: #fff;
-  border-bottom: 1px solid #eee;
+  background: rgba(255,255,255,.94);
+  border-bottom: 1px solid #ededed;
   position: relative;
   z-index: 10;
+  backdrop-filter: blur(18px);
 }
 
 .logo,
@@ -69,15 +89,15 @@ header,
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 27px;
-  font-weight: 800;
-  letter-spacing: -1.5px;
-  color: #222;
+  font-size: 29px;
+  font-weight: 900;
+  letter-spacing: -1.7px;
+  color: #000;
 }
 
 .logo span,
 .header-logo span {
-  color: var(--primary);
+  color: #777;
 }
 
 nav,
@@ -97,48 +117,58 @@ nav a,
 
 nav a:hover,
 .header-nav a:hover {
-  color: var(--primary);
+  color: #999;
 }
 
-/* HERO */
+/* ================================
+   HERO
+================================ */
 
 .hero {
-  padding: 75px 20px 55px;
+  padding: 90px 20px 60px;
   text-align: center;
-  background: #fff;
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      #f0f0f0 0%,
+      transparent 55%
+    ),
+    #fff;
 }
 
 .hero h1 {
-  max-width: 850px;
-  margin: 0 auto 18px;
-  font-size: clamp(32px, 5vw, 53px);
-  line-height: 1.15;
-  font-weight: 800;
-  letter-spacing: -2px;
-  color: #222;
+  max-width: 900px;
+  margin: 0 auto 20px;
+  font-size: clamp(36px, 6vw, 64px);
+  line-height: 1.08;
+  font-weight: 900;
+  letter-spacing: -3px;
+  color: #050505;
 }
 
 .hero h1 span {
-  color: var(--primary);
+  color: #777;
 }
 
 .hero p {
   max-width: 650px;
   margin: 0 auto;
-  color: #777;
+  color: #737373;
   font-size: 17px;
   line-height: 1.8;
 }
 
-/* UPLOAD AREA */
+/* ================================
+   UPLOAD AREA
+================================ */
 
 .upload-box {
   max-width: 780px;
   min-height: 280px;
-  margin: 35px auto;
+  margin: 38px auto;
   padding: 35px 25px;
-  border: 2px dashed #ddd;
-  border-radius: 14px;
+  border: 2px dashed #ccc;
+  border-radius: 22px;
   background: #fafafa;
   display: flex;
   flex-direction: column;
@@ -146,18 +176,19 @@ nav a:hover,
   justify-content: center;
   gap: 17px;
   text-align: center;
-  transition: .25s;
+  transition: .25s ease;
 }
 
 .upload-box:hover {
-  border-color: var(--primary);
-  background: #fffafa;
+  border-color: #111;
+  background: #f5f5f5;
 }
 
 .upload-box h2 {
   margin: 0;
   font-size: 23px;
-  font-weight: 700;
+  font-weight: 800;
+  color: #111;
 }
 
 .upload-box p {
@@ -170,16 +201,21 @@ nav a:hover,
   max-width: 100%;
   padding: 12px;
   border: 1px solid #ddd;
-  border-radius: 8px;
-  background: white;
+  border-radius: 10px;
+  background: #fff;
 }
 
-/* BUTTONS */
+/* ================================
+   BUTTONS
+================================ */
 
 button,
 .btn,
 .primary-button {
-  transition: background .2s, transform .2s, box-shadow .2s;
+  transition:
+    background .2s,
+    transform .2s,
+    box-shadow .2s;
 }
 
 button:hover,
@@ -190,20 +226,21 @@ button:hover,
 
 .primary-button,
 .btn-primary {
-  min-height: 48px;
-  padding: 0 28px;
+  min-height: 50px;
+  padding: 0 30px;
   border: 0;
-  border-radius: 7px;
-  background: var(--primary);
+  border-radius: 999px;
+  background: #000;
   color: #fff;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 750;
+  box-shadow: 0 5px 15px #00000012;
 }
 
 .primary-button:hover,
 .btn-primary:hover {
-  background: var(--primary-dark);
-  box-shadow: 0 5px 15px #e5322d30;
+  background: #292929;
+  box-shadow: 0 8px 22px #00000020;
 }
 
 button:disabled {
@@ -212,19 +249,22 @@ button:disabled {
   transform: none;
 }
 
-/* TOOLS SECTION */
+/* ================================
+   TOOLS SECTION
+================================ */
 
 .tools-section {
-  max-width: 1250px;
+  max-width: 1350px;
   margin: 0 auto;
-  padding: 55px 25px 75px;
+  padding: 65px 25px 80px;
 }
 
 .tools-section h2 {
   margin: 0 0 12px;
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: -1px;
+  font-size: 34px;
+  font-weight: 900;
+  letter-spacing: -1.5px;
+  color: #080808;
 }
 
 .tools-section > p {
@@ -233,7 +273,9 @@ button:disabled {
   line-height: 1.7;
 }
 
-/* TOOL SEARCH */
+/* ================================
+   SEARCH
+================================ */
 
 .search-box {
   width: 100%;
@@ -246,35 +288,38 @@ button:disabled {
 .tools-search input,
 input[type="search"] {
   width: 100%;
-  height: 49px;
-  padding: 0 17px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
+  height: 52px;
+  padding: 0 20px;
+  border: 1px solid #dedede;
+  border-radius: 999px;
   outline: none;
-  background: #fff;
+  background: #fafafa;
   font-size: 14px;
+  transition: .2s;
 }
 
 .search-box input:focus,
 .tools-search input:focus,
 input[type="search"]:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px #e5322d15;
+  border-color: #111;
+  box-shadow: 0 0 0 3px #0000000c;
 }
 
-/* TOOLS GRID */
+/* ================================
+   TOOLS GRID
+================================ */
 
 .tools-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
 }
 
 .tool-card {
-  min-height: 170px;
-  padding: 23px 19px;
-  border: 1px solid #e9e9e9;
-  border-radius: 10px;
+  min-height: 165px;
+  padding: 22px 19px;
+  border: 1px solid #e8e8e8;
+  border-radius: 17px;
   background: #fff;
   display: flex;
   flex-direction: column;
@@ -283,20 +328,22 @@ input[type="search"]:focus {
   gap: 12px;
   text-align: left;
   cursor: pointer;
-  transition: .22s ease;
+  transition: .25s ease;
+  box-shadow: 0 2px 8px #00000005;
 }
 
 .tool-card:hover {
-  border-color: var(--primary);
-  box-shadow: 0 8px 25px #0000000d;
+  border-color: #aaa;
+  background: #fafafa;
+  box-shadow: 0 12px 30px #0000000c;
   transform: translateY(-4px);
 }
 
 .tool-card h3 {
   margin: 0;
   font-size: 16px;
-  font-weight: 700;
-  color: #252525;
+  font-weight: 800;
+  color: #111;
 }
 
 .tool-card p {
@@ -308,18 +355,20 @@ input[type="search"]:focus {
 
 .tool-card .icon,
 .tool-icon {
-  width: 43px;
-  height: 43px;
+  width: 45px;
+  height: 45px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9px;
-  background: #fff0ef;
-  color: var(--primary);
+  border-radius: 13px;
+  background: #f0f0f0;
+  color: #000;
   font-size: 23px;
 }
 
-/* CATEGORIES */
+/* ================================
+   CATEGORIES
+================================ */
 
 .categories {
   display: flex;
@@ -331,32 +380,36 @@ input[type="search"]:focus {
 .categories button {
   padding: 10px 18px;
   border: 1px solid #ddd;
-  border-radius: 30px;
+  border-radius: 999px;
   background: #fff;
-  color: #444;
+  color: #333;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .categories button:hover,
 .categories button.active {
-  background: var(--primary);
+  background: #000;
   color: #fff;
-  border-color: var(--primary);
+  border-color: #000;
 }
 
-/* FEATURES */
+/* ================================
+   FEATURES
+================================ */
 
 .features {
-  padding: 65px 5%;
-  background: #fafafa;
+  padding: 70px 5%;
+  background: #f7f7f7;
 }
 
 .features h2 {
   margin: 0 0 35px;
   text-align: center;
-  font-size: 30px;
-  font-weight: 800;
+  font-size: 32px;
+  font-weight: 900;
+  letter-spacing: -1.3px;
+  color: #111;
 }
 
 .features-grid {
@@ -364,19 +417,27 @@ input[type="search"]:focus {
   margin: auto;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 25px;
+  gap: 18px;
 }
 
 .feature-card {
-  padding: 25px;
+  padding: 28px;
   background: #fff;
-  border: 1px solid #eee;
-  border-radius: 10px;
+  border: 1px solid #ebebeb;
+  border-radius: 18px;
+  transition: .2s;
+}
+
+.feature-card:hover {
+  border-color: #bbb;
+  transform: translateY(-3px);
+  box-shadow: var(--shadow);
 }
 
 .feature-card h3 {
   margin: 0 0 12px;
   font-size: 17px;
+  color: #111;
 }
 
 .feature-card p {
@@ -386,20 +447,24 @@ input[type="search"]:focus {
   line-height: 1.8;
 }
 
-/* TOOL WORKSPACE */
+/* ================================
+   TOOL WORKSPACE
+================================ */
 
 .tool-workspace {
   max-width: 1000px;
   margin: 40px auto;
   padding: 30px;
-  border: 1px solid #eee;
-  border-radius: 12px;
+  border: 1px solid #e8e8e8;
+  border-radius: 20px;
   background: #fff;
+  box-shadow: 0 10px 35px #00000008;
 }
 
 .tool-workspace h2 {
   margin-top: 0;
   font-size: 25px;
+  color: #111;
 }
 
 .tool-workspace input,
@@ -408,14 +473,23 @@ input[type="search"]:focus {
   max-width: 100%;
   padding: 12px;
   border: 1px solid #ddd;
-  border-radius: 7px;
+  border-radius: 9px;
+}
+
+.tool-workspace input:focus,
+.tool-workspace select:focus,
+.tool-workspace textarea:focus {
+  outline: 2px solid #111;
+  outline-offset: 1px;
 }
 
 .tool-workspace button {
   margin: 8px 5px 8px 0;
 }
 
-/* PDF PAGE PREVIEWS */
+/* ================================
+   PDF PAGE PREVIEWS
+================================ */
 
 .pages-grid {
   display: grid;
@@ -426,8 +500,8 @@ input[type="search"]:focus {
 
 .page-card {
   padding: 10px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
+  border: 1px solid #e5e5e5;
+  border-radius: 13px;
   background: #fafafa;
   text-align: center;
 }
@@ -444,24 +518,29 @@ input[type="search"]:focus {
 .page-card button {
   padding: 7px 10px;
   border: 1px solid #ddd;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #fff;
+  color: #111;
 }
 
-/* RESULTS AND MESSAGES */
+/* ================================
+   RESULTS AND MESSAGES
+================================ */
 
 .success-message {
   padding: 15px;
-  border-radius: 8px;
-  background: #eaf8ef;
-  color: #217a3d;
+  border-radius: 12px;
+  background: #f0f0f0;
+  color: #111;
+  border: 1px solid #ddd;
 }
 
 .error-message {
   padding: 15px;
-  border-radius: 8px;
-  background: #fff0ef;
-  color: #c92520;
+  border-radius: 12px;
+  background: #f7f7f7;
+  color: #222;
+  border: 1px solid #ddd;
 }
 
 .loading {
@@ -469,18 +548,20 @@ input[type="search"]:focus {
   pointer-events: none;
 }
 
-/* FOOTER */
+/* ================================
+   FOOTER
+================================ */
 
 footer {
-  padding: 45px 5%;
-  background: #202020;
+  padding: 48px 5%;
+  background: #080808;
   color: #fff;
   text-align: center;
 }
 
 footer p {
   margin: 8px 0;
-  color: #bbb;
+  color: #aaa;
   font-size: 13px;
 }
 
@@ -489,10 +570,12 @@ footer a {
 }
 
 footer a:hover {
-  color: #ff7772;
+  color: #ccc;
 }
 
-/* GENERAL */
+/* ================================
+   GENERAL
+================================ */
 
 section {
   scroll-margin-top: 85px;
@@ -502,15 +585,9 @@ section {
   display: none !important;
 }
 
-img {
-  max-width: 100%;
-}
-
-::selection {
-  background: #e5322d30;
-}
-
-/* TABLET */
+/* ================================
+   TABLET
+================================ */
 
 @media (max-width: 900px) {
   .tools-grid {
@@ -527,13 +604,15 @@ img {
   }
 }
 
-/* MOBILE */
+/* ================================
+   MOBILE
+================================ */
 
 @media (max-width: 600px) {
   header,
   .header {
     min-height: 65px;
-    padding: 12px 18px;
+    padding: 12px 17px;
     flex-wrap: wrap;
   }
 
@@ -561,8 +640,8 @@ img {
   }
 
   .hero h1 {
-    font-size: 35px;
-    letter-spacing: -1.5px;
+    font-size: 37px;
+    letter-spacing: -1.8px;
   }
 
   .hero p {
@@ -573,57 +652,79 @@ img {
     min-height: 230px;
     margin: 25px 15px;
     padding: 25px 15px;
+    border-radius: 17px;
+  }
+
+  .upload-box h2 {
+    font-size: 20px;
   }
 
   .tools-section {
-    padding: 40px 17px 55px;
+    padding: 42px 15px 55px;
   }
 
   .tools-section h2 {
-    font-size: 25px;
+    font-size: 27px;
   }
 
   .tools-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 11px;
+    gap: 10px;
   }
 
   .tool-card {
-    min-height: 155px;
-    padding: 15px 12px;
+    min-height: 145px;
+    padding: 14px 11px;
     gap: 9px;
+    border-radius: 14px;
   }
 
   .tool-card h3 {
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .tool-card p {
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .tool-card .icon,
   .tool-icon {
-    width: 38px;
-    height: 38px;
-    font-size: 20px;
+    width: 37px;
+    height: 37px;
+    font-size: 19px;
+  }
+
+  .categories {
+    gap: 8px;
+  }
+
+  .categories button {
+    padding: 9px 14px;
+    font-size: 12px;
   }
 
   .features {
-    padding: 45px 18px;
+    padding: 45px 17px;
   }
 
   .features h2 {
-    font-size: 25px;
+    font-size: 26px;
   }
 
   .features-grid {
     grid-template-columns: 1fr;
+    gap: 13px;
+  }
+
+  .feature-card {
+    padding: 21px;
+    border-radius: 15px;
   }
 
   .tool-workspace {
-    margin: 20px 12px;
-    padding: 18px;
+    margin: 20px 10px;
+    padding: 17px;
+    border-radius: 15px;
   }
 
   .pages-grid {
@@ -635,7 +736,9 @@ img {
   }
 }
 
-/* SMALL MOBILE */
+/* ================================
+   SMALL MOBILE
+================================ */
 
 @media (max-width: 360px) {
   .tools-grid {
@@ -644,5 +747,22 @@ img {
 
   .hero h1 {
     font-size: 29px;
+  }
+
+  .tool-card {
+    min-height: 130px;
+  }
+}
+
+/* ================================
+   ACCESSIBILITY
+================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
   }
 }
