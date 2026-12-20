@@ -53,6 +53,12 @@ function App() {
   const [rotateResult, setRotateResult] = useState(null);
   const [rotateError, setRotateError] = useState("");
 
+  const [protectFile, setProtectFile] = useState(null);
+  const [protectPassword, setProtectPassword] = useState("");
+  const [protectConfirm, setProtectConfirm] = useState("");
+  const [protectResult, setProtectResult] = useState(null);
+  const [protectError, setProtectError] = useState("");
+
   const [loading, setLoading] = useState("");
 
   const [mergeResult, setMergeResult] = useState(null);
@@ -138,6 +144,14 @@ function App() {
       setRotateError("");
       setRotatePages("all");
       setRotateAngle(90);
+    }
+
+    if (type === "protect") {
+      setProtectFile(null);
+      setProtectPassword("");
+      setProtectConfirm("");
+      setProtectResult(null);
+      setProtectError("");
     }
   }
 
@@ -832,6 +846,98 @@ function App() {
     }
   }
 
+  // PROTECT PDF
+  function selectProtectFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(isPdf);
+
+    setProtectFile(file || null);
+    setProtectResult(null);
+    setProtectError(
+      !file && selectedFiles?.length
+        ? "Please select a valid PDF file."
+        : ""
+    );
+  }
+
+  async function protectPDF() {
+    if (loading) return;
+
+    if (!protectFile) {
+      setProtectError("Please select a PDF file first.");
+      return;
+    }
+
+    if (protectPassword.length < 6) {
+      setProtectError("Password must be at least 6 characters.");
+      return;
+    }
+
+    if (protectPassword !== protectConfirm) {
+      setProtectError("Passwords do not match.");
+      return;
+    }
+
+    setLoading("protect");
+    setProtectError("");
+    setProtectResult(null);
+
+    let qpdf;
+    const inputPath = "/protect-input.pdf";
+    const outputPath = "/protect-output.pdf";
+
+    try {
+      qpdf = await createModule({ locateFile: () => wasmUrl });
+
+      const bytes = new Uint8Array(await protectFile.arrayBuffer());
+
+      qpdf.FS.writeFile(inputPath, bytes);
+
+      const ownerPassword =
+        crypto.randomUUID() + crypto.randomUUID();
+
+      const exitCode = qpdf.callMain([
+        "--encrypt",
+        protectPassword,
+        ownerPassword,
+        "256",
+        "--",
+        inputPath,
+        outputPath
+      ]);
+
+      if (exitCode !== 0 && exitCode !== 3) {
+        throw new Error("QPDF could not encrypt this PDF.");
+      }
+
+      const output = qpdf.FS.readFile(outputPath);
+
+      if (!output || output.length < 5) {
+        throw new Error("The protected PDF is empty or invalid.");
+      }
+
+      setProtectResult({
+        title: "PDF protected successfully!",
+        detail: "Your PDF is now password protected.",
+        blob: new Blob([output], { type: "application/pdf" }),
+        filename: protectFile.name.replace(/\.pdf$/i, "-protected.pdf"),
+        downloadLabel: "Download protected PDF",
+        anotherLabel: "Protect another PDF"
+      });
+    } catch (err) {
+      console.error("PDF protection error:", err);
+      setProtectError(
+        "Protection error: " + (err.message || "Unknown error")
+      );
+    } finally {
+      if (qpdf) {
+        try { qpdf.FS.unlink(inputPath); } catch {}
+        try { qpdf.FS.unlink(outputPath); } catch {}
+      }
+
+      setLoading("");
+    }
+  }
+
   return (
     <div className="site">
       <header className="header">
@@ -1284,6 +1390,94 @@ function App() {
           />
         </section>
 
+        {/* PROTECT PDF */}
+        <section className="upload-box" id="protect" style={{
+          maxWidth: 700, margin: "40px auto", padding: 30
+        }}>
+          <div className="upload-icon"><ShieldCheck size={36} /></div>
+          <h2>Protect PDF</h2>
+          <p>Add a password to prevent unauthorized access to your PDF.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={event => {
+                selectProtectFile(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+
+          {protectFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {protectFile.name} ·{" "}
+              {(protectFile.size / (1024 * 1024)).toFixed(2)} MB
+            </p>
+          )}
+
+          <div style={{
+            display: "grid",
+            gap: 12,
+            marginTop: 22,
+            textAlign: "left"
+          }}>
+            <label htmlFor="protectPassword">Password</label>
+
+            <input
+              id="protectPassword"
+              type="password"
+              value={protectPassword}
+              onChange={event => setProtectPassword(event.target.value)}
+              placeholder="Enter password (at least 6 characters)"
+              autoComplete="new-password"
+              style={{
+                padding: 12,
+                width: "100%",
+                boxSizing: "border-box"
+              }}
+            />
+
+            <label htmlFor="protectConfirm">Confirm password</label>
+
+            <input
+              id="protectConfirm"
+              type="password"
+              value={protectConfirm}
+              onChange={event => setProtectConfirm(event.target.value)}
+              placeholder="Enter password again"
+              autoComplete="new-password"
+              style={{
+                padding: 12,
+                width: "100%",
+                boxSizing: "border-box"
+              }}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="upload-button"
+            onClick={protectPDF}
+            disabled={!!loading || !protectFile}
+            style={{
+              marginTop: 22,
+              border: 0,
+              cursor: loading ? "wait" : "pointer",
+              opacity: loading || !protectFile ? 0.6 : 1
+            }}
+          >
+            {loading === "protect" ? "Protecting PDF..." : "Protect PDF"}
+          </button>
+
+          <ResultMessage
+            result={protectResult}
+            error={protectError}
+            onAnother={() => tryAnother("protect")}
+          />
+        </section>
+
         {/* TOOLS */}
         <section className="tools-section" id="tools">
           <div className="section-heading">
@@ -1309,7 +1503,8 @@ function App() {
                       "Split PDF": "split",
                       "Compress PDF": "compress",
                       "PDF to JPG": "pdf-to-jpg",
-                      "Rotate PDF": "rotate"
+                      "Rotate PDF": "rotate",
+                      "Protect PDF": "protect"
                     };
 
                     const target = targets[tool.name];
@@ -1323,7 +1518,7 @@ function App() {
                   style={{
                     cursor: [
                       "Merge PDF", "Split PDF", "Compress PDF",
-                      "PDF to JPG", "Rotate PDF"
+                      "PDF to JPG", "Rotate PDF", "Protect PDF"
                     ].includes(tool.name) ? "pointer" : "default"
                   }}
                 >
