@@ -1132,8 +1132,7 @@ function App() {
     <div className="site" lang="en" dir="ltr">
       <header className="header">
         <a className="logo" href="#">
-          <span className="logo-icon"><Layers size={25} /></span>
-          <span>Kiv<span>PDF</span></span>
+          <img src="/logo.JPEG" alt="KivPDF" className="logo-image" />
         </a>
         <nav>
           <a href="#tools">All Tools</a>
@@ -1705,8 +1704,7 @@ function App() {
 
       <footer id="about">
         <a className="logo footer-logo" href="#">
-          <span className="logo-icon"><Layers /></span>
-          KivPDF
+          <img src="/logo.JPEG" alt="KivPDF" className="logo-image" />
         </a>
         <p>Simple PDF tools for everyone.</p>
         <div className="footer-bottom">
