@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import { PDFDocument, degrees } from "pdf-lib";
 import JSZip from "jszip";
@@ -23,27 +22,57 @@ import "./style.css";
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 const tools = [
-  { name: "Merge PDF", desc: "Combine multiple PDF files into one.", icon: Files },
-  { name: "Split PDF", desc: "Separate pages into individual files.", icon: Scissors },
-  { name: "Organize PDF", desc: "Reorder or remove PDF pages.", icon: Files },
-  { name: "Compress PDF", desc: "Reduce PDF file size easily.", icon: Minimize2 },
-  { name: "PDF to JPG", desc: "Convert PDF pages into images.", icon: Image },
-  { name: "Rotate PDF", desc: "Rotate PDF pages in seconds.", icon: RotateCw },
-  { name: "Protect PDF", desc: "Secure your PDF documents.", icon: ShieldCheck },
-  { name: "Unlock PDF", desc: "Remove PDF restrictions.", icon: Unlock },
-  { name: "JPG to PDF", desc: "Turn images into PDF files.", icon: FileType }
+  { name: "Merge PDF", desc: "Combine multiple PDF files into one.", icon: Files, target: "merge", active: true },
+  { name: "Split PDF", desc: "Separate pages into individual files.", icon: Scissors, target: "split", active: true },
+  { name: "Organize PDF", desc: "Reorder or remove PDF pages.", icon: Files, target: "organize", active: true },
+  { name: "Remove Pages", desc: "Delete unwanted pages from a PDF.", icon: Trash2 },
+  { name: "Extract Pages", desc: "Extract selected pages from a PDF.", icon: FileText },
+  { name: "Rotate PDF", desc: "Rotate PDF pages in seconds.", icon: RotateCw, target: "rotate", active: true },
+
+  { name: "Compress PDF", desc: "Reduce PDF file size easily.", icon: Minimize2, target: "compress", active: true },
+  { name: "Repair PDF", desc: "Try to repair damaged PDF documents.", icon: ShieldCheck },
+  { name: "OCR PDF", desc: "Recognize text inside scanned PDF files.", icon: Search },
+  { name: "Flatten PDF", desc: "Flatten forms and annotations.", icon: FileText },
+  { name: "PDF to PDF/A", desc: "Convert documents to PDF/A format.", icon: FileType },
+
+  { name: "JPG to PDF", desc: "Turn images into PDF files.", icon: FileType, target: "jpg-to-pdf", active: true },
+  { name: "Word to PDF", desc: "Convert Word documents into PDF.", icon: FileText },
+  { name: "Excel to PDF", desc: "Convert Excel spreadsheets into PDF.", icon: FileText },
+  { name: "PowerPoint to PDF", desc: "Convert presentations into PDF.", icon: FileText },
+  { name: "HTML to PDF", desc: "Convert web pages and HTML into PDF.", icon: Globe },
+
+  { name: "PDF to JPG", desc: "Convert PDF pages into images.", icon: Image, target: "pdf-to-jpg", active: true },
+  { name: "PDF to PNG", desc: "Convert PDF pages into PNG images.", icon: Image },
+  { name: "PDF to Word", desc: "Convert PDF documents into Word.", icon: FileText },
+  { name: "PDF to Excel", desc: "Extract PDF tables into Excel.", icon: FileText },
+  { name: "PDF to PowerPoint", desc: "Convert PDF pages into slides.", icon: FileText },
+  { name: "Extract Images", desc: "Extract images embedded in a PDF.", icon: Image },
+
+  { name: "Edit PDF", desc: "Edit text and content in PDF files.", icon: FileText },
+  { name: "Add Page Numbers", desc: "Add page numbers to your PDF.", icon: FileText },
+  { name: "Watermark PDF", desc: "Add a watermark to PDF pages.", icon: FileText },
+  { name: "Crop PDF", desc: "Crop PDF page margins.", icon: FileType },
+  { name: "Resize PDF", desc: "Change the size of PDF pages.", icon: FileType },
+  { name: "Sign PDF", desc: "Add your signature to a PDF.", icon: ShieldCheck },
+  { name: "Redact PDF", desc: "Hide sensitive information in a PDF.", icon: Lock },
+  { name: "Edit Metadata", desc: "Edit PDF title and document details.", icon: FileText },
+  { name: "Compare PDF", desc: "Compare two PDF documents.", icon: Files },
+
+  { name: "Protect PDF", desc: "Secure your PDF documents.", icon: ShieldCheck, target: "protect", active: true },
+  { name: "Unlock PDF", desc: "Remove PDF restrictions.", icon: Unlock, target: "unlock", active: true }
 ];
 
 function App() {
   const [files, setFiles] = useState([]);
   const [toolSearch, setToolSearch] = useState("");
+  const [selectedTool, setSelectedTool] = useState(null);
+  const [newToolFile, setNewToolFile] = useState(null);
 
   const [splitFile, setSplitFile] = useState(null);
   const [splitMode, setSplitMode] = useState("extract");
   const [pageRanges, setPageRanges] = useState("1-3");
   const [pagesPerFile, setPagesPerFile] = useState(10);
 
-  // ORGANIZE PDF STATES
   const [organizeFile, setOrganizeFile] = useState(null);
   const [organizePages, setOrganizePages] = useState([]);
   const [organizeResult, setOrganizeResult] = useState(null);
@@ -57,7 +86,6 @@ function App() {
   const [imageResult, setImageResult] = useState(null);
   const [imageError, setImageError] = useState("");
 
-  // JPG TO PDF STATES
   const [jpgFiles, setJpgFiles] = useState([]);
   const [jpgResult, setJpgResult] = useState(null);
   const [jpgError, setJpgError] = useState("");
@@ -74,7 +102,6 @@ function App() {
   const [protectResult, setProtectResult] = useState(null);
   const [protectError, setProtectError] = useState("");
 
-  // UNLOCK PDF STATES
   const [unlockFile, setUnlockFile] = useState(null);
   const [unlockPassword, setUnlockPassword] = useState("");
   const [unlockResult, setUnlockResult] = useState(null);
@@ -201,18 +228,12 @@ function App() {
     if (error) {
       return (
         <div role="alert" aria-live="polite" style={{
-          marginTop: 22,
-          padding: 16,
-          color: "#b42318",
-          background: "#fff1f1",
-          border: "1px solid #ffd5d5",
-          borderRadius: 10,
-          textAlign: "left"
+          marginTop: 22, padding: 16, color: "#b42318",
+          background: "#fff1f1", border: "1px solid #ffd5d5",
+          borderRadius: 10, textAlign: "left"
         }}>
           <strong>Something went wrong</strong>
-          <p style={{ margin: "6px 0 0", overflowWrap: "anywhere" }}>
-            {error}
-          </p>
+          <p style={{ margin: "6px 0 0", overflowWrap: "anywhere" }}>{error}</p>
         </div>
       );
     }
@@ -221,71 +242,40 @@ function App() {
 
     return (
       <div role="status" aria-live="polite" style={{
-        marginTop: 24,
-        padding: 22,
-        textAlign: "center",
-        background: "#f5f5f5",
-        border: "1px solid #e5e5e5",
+        marginTop: 24, padding: 22, textAlign: "center",
+        background: "#f5f5f5", border: "1px solid #e5e5e5",
         borderRadius: 14
       }}>
         <CheckCircle2 size={36} style={{ color: "#18864b" }} />
-
-        <h3 style={{ margin: "10px 0 6px" }}>
-          {result.title}
-        </h3>
-
-        <p style={{ margin: "0 0 16px" }}>
-          {result.detail}
-        </p>
+        <h3 style={{ margin: "10px 0 6px" }}>{result.title}</h3>
+        <p style={{ margin: "0 0 16px" }}>{result.detail}</p>
 
         {result.type === "image" && result.images && (
           <div style={{
             display: "grid",
             gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-            gap: 14,
-            margin: "20px 0"
+            gap: 14, margin: "20px 0"
           }}>
             {result.images.map(image => (
               <div key={image.name} style={{
-                background: "#fff",
-                border: "1px solid #e5e5e5",
-                borderRadius: 10,
-                padding: 10,
-                minWidth: 0
+                background: "#fff", border: "1px solid #e5e5e5",
+                borderRadius: 10, padding: 10, minWidth: 0
               }}>
-                <img
-                  src={image.url}
-                  alt={image.name}
-                  style={{
-                    width: "100%",
-                    height: 180,
-                    objectFit: "contain",
-                    display: "block",
-                    marginBottom: 10
-                  }}
-                />
-
+                <img src={image.url} alt={image.name} style={{
+                  width: "100%", height: 180, objectFit: "contain",
+                  display: "block", marginBottom: 10
+                }} />
                 <strong style={{
-                  display: "block",
-                  fontSize: 13,
-                  overflowWrap: "anywhere",
-                  marginBottom: 8
-                }}>
-                  {image.name}
-                </strong>
-
-                <button
-                  type="button"
+                  display: "block", fontSize: 13,
+                  overflowWrap: "anywhere", marginBottom: 8
+                }}>{image.name}</strong>
+                <button type="button"
                   onClick={() => downloadBlob(image.blob, image.name)}
                   style={{
-                    width: "100%",
-                    border: "1px solid #ddd",
-                    background: "#fff",
-                    padding: 9,
-                    borderRadius: 7,
-                    cursor: "pointer"
-                  }}
-                >
+                    width: "100%", border: "1px solid #ddd",
+                    background: "#fff", padding: 9,
+                    borderRadius: 7, cursor: "pointer"
+                  }}>
                   <Download size={14} /> Download JPG
                 </button>
               </div>
@@ -295,22 +285,15 @@ function App() {
 
         {result.type === "split" && result.files && (
           <div style={{
-            textAlign: "left",
-            margin: "20px 0",
-            display: "grid",
-            gap: 10
+            textAlign: "left", margin: "20px 0",
+            display: "grid", gap: 10
           }}>
             <h4 style={{ margin: "0 0 5px" }}>Your split files</h4>
-
             {result.files.map(file => (
               <div key={file.name} style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 12,
-                padding: 12,
-                background: "#fff",
-                border: "1px solid #e5e5e5",
+                display: "flex", justifyContent: "space-between",
+                alignItems: "center", gap: 12, padding: 12,
+                background: "#fff", border: "1px solid #e5e5e5",
                 borderRadius: 9
               }}>
                 <div style={{ minWidth: 0 }}>
@@ -319,22 +302,14 @@ function App() {
                   </strong>
                   <small>{file.pages} page(s)</small>
                 </div>
-
-                <button
-                  type="button"
+                <button type="button"
                   onClick={() => downloadSplitFile(file)}
                   style={{
-                    border: "1px solid #ddd",
-                    background: "#fff",
-                    padding: "9px 12px",
-                    borderRadius: 7,
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 5,
-                    flexShrink: 0
-                  }}
-                >
+                    border: "1px solid #ddd", background: "#fff",
+                    padding: "9px 12px", borderRadius: 7,
+                    cursor: "pointer", display: "flex",
+                    alignItems: "center", gap: 5, flexShrink: 0
+                  }}>
                   <Download size={15} /> Download
                 </button>
               </div>
@@ -346,8 +321,7 @@ function App() {
           <div style={{
             display: "grid",
             gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-            gap: 8,
-            margin: "20px 0"
+            gap: 8, margin: "20px 0"
           }}>
             <div style={{ background: "#fff", padding: 10, borderRadius: 8 }}>
               <small>Before</small>
@@ -355,14 +329,12 @@ function App() {
                 {(result.compression.originalSize / (1024 * 1024)).toFixed(2)} MB
               </strong>
             </div>
-
             <div style={{ background: "#fff", padding: 10, borderRadius: 8 }}>
               <small>After</small>
               <strong style={{ display: "block", marginTop: 5 }}>
                 {(result.compression.newSize / (1024 * 1024)).toFixed(2)} MB
               </strong>
             </div>
-
             <div style={{ background: "#fff", padding: 10, borderRadius: 8 }}>
               <small>Saved</small>
               <strong style={{ display: "block", marginTop: 5 }}>
@@ -375,44 +347,27 @@ function App() {
         )}
 
         {result.blob && (
-          <button
-            type="button"
-            className="upload-button"
+          <button type="button" className="upload-button"
             onClick={() => downloadBlob(result.blob, result.filename)}
-            style={{ border: 0, cursor: "pointer", margin: 6 }}
-          >
+            style={{ border: 0, cursor: "pointer", margin: 6 }}>
             <Download size={16} /> {result.downloadLabel}
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={onAnother}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "13px 18px",
-            margin: 6,
-            border: "1px solid #ccc",
-            borderRadius: 8,
-            background: "#fff",
-            color: "#171717",
-            fontWeight: 700,
-            cursor: "pointer"
-          }}
-        >
-          <RefreshCw size={16} />
-          {result.anotherLabel}
+        <button type="button" onClick={onAnother} style={{
+          display: "inline-flex", alignItems: "center", gap: 8,
+          padding: "13px 18px", margin: 6, border: "1px solid #ccc",
+          borderRadius: 8, background: "#fff", color: "#171717",
+          fontWeight: 700, cursor: "pointer"
+        }}>
+          <RefreshCw size={16} /> {result.anotherLabel}
         </button>
       </div>
     );
   }
 
-  // MERGE PDF
   async function mergePDFs() {
     if (loading) return;
-
     if (files.length < 2) {
       setMergeError("Please select at least 2 PDF files.");
       setMergeResult(null);
@@ -431,8 +386,7 @@ function App() {
 
       for (let i = 0; i < files.length; i++) {
         const path = `/input_${i}.pdf`;
-        const bytes = new Uint8Array(await files[i].arrayBuffer());
-        qpdf.FS.writeFile(path, bytes);
+        qpdf.FS.writeFile(path, new Uint8Array(await files[i].arrayBuffer()));
         inputPaths.push(path);
       }
 
@@ -446,7 +400,6 @@ function App() {
       }
 
       const output = qpdf.FS.readFile(outputPath);
-
       if (!output || output.length < 5) {
         throw new Error("The merged PDF is empty or invalid.");
       }
@@ -473,10 +426,8 @@ function App() {
     }
   }
 
-  // COMPRESS PDF
   async function compressPDF() {
     if (loading) return;
-
     if (!compressFile) {
       setCompressError("Please select a PDF file first.");
       return;
@@ -490,22 +441,16 @@ function App() {
 
     try {
       const originalBytes = new Uint8Array(await compressFile.arrayBuffer());
-
       const engine = await createQpdfImageStreams({
         locateFile: name =>
           name.endsWith(".wasm") ? qpdfImageWasmUrl : name
       });
 
       const loaded = engine.loadPdf(originalBytes);
-
-      if (!loaded.ok) {
-        throw new Error(loaded.error || "Could not load this PDF.");
-      }
+      if (!loaded.ok) throw new Error(loaded.error || "Could not load this PDF.");
 
       doc = loaded.value;
-
       const imagesResult = doc.getImages({ recursive: true });
-
       if (!imagesResult.ok) {
         throw new Error(imagesResult.error || "Could not inspect PDF images.");
       }
@@ -520,7 +465,6 @@ function App() {
       }
 
       const outputBytes = outputResult.value;
-
       if (!outputBytes || outputBytes.length < 5) {
         throw new Error("The generated PDF is empty or invalid.");
       }
@@ -541,9 +485,7 @@ function App() {
         filename: compressFile.name.replace(/\.pdf$/i, "-compressed.pdf"),
         downloadLabel: "Download optimized PDF",
         anotherLabel: "Compress another PDF",
-        compression: {
-          originalSize, newSize, saved, percentage, reduced
-        }
+        compression: { originalSize, newSize, saved, percentage, reduced }
       });
     } catch (err) {
       console.error("PDF compression error:", err);
@@ -561,13 +503,10 @@ function App() {
     setCompressFile(file || null);
     setCompressResult(null);
     setCompressError(
-      !file && selectedFiles?.length
-        ? "Please select a valid PDF file."
-        : ""
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
     );
   }
 
-  // SPLIT PDF
   function parsePageRanges(value, totalPages) {
     const pages = new Set();
     const parts = value.split(",").map(part => part.trim());
@@ -578,18 +517,13 @@ function App() {
 
     for (const part of parts) {
       const match = part.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
-
-      if (!match) {
-        throw new Error("Invalid page range. Example: 1,3,5-8.");
-      }
+      if (!match) throw new Error("Invalid page range. Example: 1,3,5-8.");
 
       const start = Number(match[1]);
       const end = match[2] ? Number(match[2]) : start;
 
       if (start < 1 || end < start || end > totalPages) {
-        throw new Error(
-          `Page range ${part} is invalid. This PDF has ${totalPages} pages.`
-        );
+        throw new Error(`Page range ${part} is invalid. This PDF has ${totalPages} pages.`);
       }
 
       for (let page = start; page <= end; page++) pages.add(page);
@@ -600,7 +534,6 @@ function App() {
 
   async function splitPDF() {
     if (loading) return;
-
     if (!splitFile) {
       setSplitError("Please select a PDF file first.");
       return;
@@ -611,11 +544,11 @@ function App() {
     setSplitResult(null);
 
     try {
-      const bytes = new Uint8Array(await splitFile.arrayBuffer());
-      const sourcePdf = await PDFDocument.load(bytes);
+      const sourcePdf = await PDFDocument.load(
+        new Uint8Array(await splitFile.arrayBuffer())
+      );
       const totalPages = sourcePdf.getPageCount();
-
-      if (totalPages === 0) throw new Error("This PDF has no pages.");
+      if (!totalPages) throw new Error("This PDF has no pages.");
 
       let groups = [];
 
@@ -625,7 +558,6 @@ function App() {
         groups = Array.from({ length: totalPages }, (_, index) => [index + 1]);
       } else if (splitMode === "chunks") {
         const size = Number(pagesPerFile);
-
         if (!Number.isInteger(size) || size < 1 || size > totalPages) {
           throw new Error(`Enter a number between 1 and ${totalPages}.`);
         }
@@ -655,7 +587,6 @@ function App() {
         copiedPages.forEach(page => newPdf.addPage(page));
 
         const outputBytes = await newPdf.save();
-
         if (!outputBytes || outputBytes.length < 5) {
           throw new Error(`Could not create PDF file ${i + 1}.`);
         }
@@ -668,11 +599,7 @@ function App() {
 
         const blob = new Blob([outputBytes], { type: "application/pdf" });
         zip.file(fileName, outputBytes);
-        outputFiles.push({
-          name: fileName,
-          pages: groups[i].length,
-          blob
-        });
+        outputFiles.push({ name: fileName, pages: groups[i].length, blob });
       }
 
       const zipBlob = await zip.generateAsync({
@@ -704,16 +631,12 @@ function App() {
     setSplitFile(file || null);
     setSplitResult(null);
     setSplitError(
-      !file && selectedFiles?.length
-        ? "Please select a valid PDF file."
-        : ""
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
     );
   }
 
-  // ORGANIZE PDF - CREATE PAGE THUMBNAILS
   async function selectOrganizeFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
-
     setOrganizeFile(file || null);
     setOrganizePages([]);
     setOrganizeResult(null);
@@ -723,40 +646,28 @@ function App() {
       setOrganizeError("Please select a valid PDF file.");
       return;
     }
-
     if (!file) return;
 
     setLoading("organize-preview");
-
     let pdf;
 
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-
-      pdf = await pdfjsLib.getDocument({
-        data: bytes
-      }).promise;
-
+      pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
       const pages = [];
 
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
         const page = await pdf.getPage(pageNumber);
         const viewport = page.getViewport({ scale: 0.42 });
-
         const canvas = document.createElement("canvas");
         const context = canvas.getContext("2d");
 
-        if (!context) {
-          throw new Error("Your browser could not create page previews.");
-        }
+        if (!context) throw new Error("Your browser could not create page previews.");
 
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
 
-        await page.render({
-          canvasContext: context,
-          viewport
-        }).promise;
+        await page.render({ canvasContext: context, viewport }).promise;
 
         pages.push({
           id: pageNumber,
@@ -773,8 +684,7 @@ function App() {
     } catch (err) {
       console.error("PDF preview error:", err);
       setOrganizeError(
-        "Could not create page previews. " +
-        (err.message || "Please try another PDF.")
+        "Could not create page previews. " + (err.message || "Please try another PDF.")
       );
     } finally {
       if (pdf) {
@@ -784,51 +694,35 @@ function App() {
     }
   }
 
-  // REMOVE ONE PAGE
   function removeOrganizePage(pageId) {
-    setOrganizePages(current =>
-      current.filter(page => page.id !== pageId)
-    );
+    setOrganizePages(current => current.filter(page => page.id !== pageId));
     setOrganizeResult(null);
     setOrganizeError("");
   }
 
-  // ROTATE ONE PAGE
   function rotateOrganizePage(pageId) {
-    setOrganizePages(current =>
-      current.map(page =>
-        page.id === pageId
-          ? { ...page, rotation: (page.rotation + 90) % 360 }
-          : page
-      )
-    );
+    setOrganizePages(current => current.map(page =>
+      page.id === pageId
+        ? { ...page, rotation: (page.rotation + 90) % 360 }
+        : page
+    ));
     setOrganizeResult(null);
   }
 
-  // DRAG AND DROP PAGE ORDER
   function moveOrganizePage(targetId) {
-    if (
-      organizeDraggedId === null ||
-      organizeDraggedId === targetId
-    ) {
+    if (organizeDraggedId === null || organizeDraggedId === targetId) {
       setOrganizeDraggedId(null);
       return;
     }
 
     setOrganizePages(current => {
       const updated = [...current];
-      const fromIndex = updated.findIndex(
-        page => page.id === organizeDraggedId
-      );
-      const toIndex = updated.findIndex(
-        page => page.id === targetId
-      );
-
+      const fromIndex = updated.findIndex(page => page.id === organizeDraggedId);
+      const toIndex = updated.findIndex(page => page.id === targetId);
       if (fromIndex === -1 || toIndex === -1) return current;
 
       const [movedPage] = updated.splice(fromIndex, 1);
       updated.splice(toIndex, 0, movedPage);
-
       return updated;
     });
 
@@ -836,15 +730,12 @@ function App() {
     setOrganizeResult(null);
   }
 
-  // ORGANIZE PDF - SAVE
   async function organizePDF() {
     if (loading) return;
-
     if (!organizeFile) {
       setOrganizeError("Please select a PDF file first.");
       return;
     }
-
     if (!organizePages.length) {
       setOrganizeError("Keep at least one page in your PDF.");
       return;
@@ -857,27 +748,19 @@ function App() {
     try {
       const bytes = new Uint8Array(await organizeFile.arrayBuffer());
       const sourcePdf = await PDFDocument.load(bytes);
-
       const outputPdf = await PDFDocument.create();
-
       const copiedPages = await outputPdf.copyPages(
-        sourcePdf,
-        organizePages.map(page => page.id - 1)
+        sourcePdf, organizePages.map(page => page.id - 1)
       );
 
       copiedPages.forEach((page, index) => {
         const rotation = organizePages[index].rotation;
         const currentAngle = page.getRotation().angle;
-
-        page.setRotation(
-          degrees((currentAngle + rotation) % 360)
-        );
-
+        page.setRotation(degrees((currentAngle + rotation) % 360));
         outputPdf.addPage(page);
       });
 
       const outputBytes = await outputPdf.save();
-
       if (!outputBytes || outputBytes.length < 5) {
         throw new Error("Could not create the organized PDF.");
       }
@@ -892,29 +775,23 @@ function App() {
       });
     } catch (err) {
       console.error("PDF organization error:", err);
-      setOrganizeError(
-        "Organization error: " + (err.message || "Unknown error")
-      );
+      setOrganizeError("Organization error: " + (err.message || "Unknown error"));
     } finally {
       setLoading("");
     }
   }
 
-  // PDF TO JPG
   function selectImagePdf(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setImageFile(file || null);
     setImageResult(null);
     setImageError(
-      !file && selectedFiles?.length
-        ? "Please select a valid PDF file."
-        : ""
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
     );
   }
 
   async function convertPdfToJpg() {
     if (loading) return;
-
     if (!imageFile) {
       setImageError("Please select a PDF file first.");
       return;
@@ -923,16 +800,11 @@ function App() {
     setLoading("image");
     setImageError("");
     setImageResult(null);
-
     let pdf;
 
     try {
       const bytes = new Uint8Array(await imageFile.arrayBuffer());
-
-      pdf = await pdfjsLib.getDocument({
-        data: bytes
-      }).promise;
-
+      pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
       const zip = new JSZip();
       const images = [];
       const baseName = imageFile.name.replace(/\.pdf$/i, "");
@@ -940,21 +812,15 @@ function App() {
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
         const page = await pdf.getPage(pageNumber);
         const viewport = page.getViewport({ scale: 1.6 });
-
         const canvas = document.createElement("canvas");
         const context = canvas.getContext("2d");
 
-        if (!context) {
-          throw new Error("Your browser could not create an image canvas.");
-        }
+        if (!context) throw new Error("Your browser could not create an image canvas.");
 
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
 
-        await page.render({
-          canvasContext: context,
-          viewport
-        }).promise;
+        await page.render({ canvasContext: context, viewport }).promise;
 
         const blob = await new Promise((resolve, reject) => {
           canvas.toBlob(
@@ -968,7 +834,6 @@ function App() {
 
         const fileName = `${baseName}-page-${pageNumber}.jpg`;
         const url = URL.createObjectURL(blob);
-
         zip.file(fileName, blob);
         images.push({ name: fileName, blob, url });
 
@@ -995,9 +860,7 @@ function App() {
       });
     } catch (err) {
       console.error("PDF to JPG error:", err);
-      setImageError(
-        "Conversion error: " + (err.message || "Could not convert this PDF.")
-      );
+      setImageError("Conversion error: " + (err.message || "Could not convert this PDF."));
     } finally {
       if (pdf) {
         try { await pdf.destroy(); } catch {}
@@ -1006,16 +869,12 @@ function App() {
     }
   }
 
-  // JPG TO PDF
   function selectJpgFiles(selectedFiles) {
     const selected = Array.from(selectedFiles || []);
-
     const validFiles = selected.filter(file => {
       const name = file.name.toLowerCase();
-      return (
-        ["image/jpeg", "image/png"].includes(file.type) ||
-        /\.(jpe?g|png)$/.test(name)
-      );
+      return ["image/jpeg", "image/png"].includes(file.type) ||
+        /\.(jpe?g|png)$/.test(name);
     });
 
     setJpgFiles(current => [...current, ...validFiles]);
@@ -1035,7 +894,6 @@ function App() {
 
   async function convertJpgToPdf() {
     if (loading) return;
-
     if (!jpgFiles.length) {
       setJpgError("Please select at least one image.");
       return;
@@ -1051,30 +909,20 @@ function App() {
       for (const file of jpgFiles) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const name = file.name.toLowerCase();
+        const embeddedImage =
+          name.endsWith(".png") || file.type === "image/png"
+            ? await pdf.embedPng(bytes)
+            : await pdf.embedJpg(bytes);
 
-        let embeddedImage;
-
-        if (name.endsWith(".png") || file.type === "image/png") {
-          embeddedImage = await pdf.embedPng(bytes);
-        } else {
-          embeddedImage = await pdf.embedJpg(bytes);
-        }
-
-        const page = pdf.addPage([
-          embeddedImage.width,
-          embeddedImage.height
-        ]);
-
+        const page = pdf.addPage([embeddedImage.width, embeddedImage.height]);
         page.drawImage(embeddedImage, {
-          x: 0,
-          y: 0,
+          x: 0, y: 0,
           width: embeddedImage.width,
           height: embeddedImage.height
         });
       }
 
       const outputBytes = await pdf.save();
-
       if (!outputBytes || outputBytes.length < 5) {
         throw new Error("Could not create the PDF file.");
       }
@@ -1089,29 +937,23 @@ function App() {
       });
     } catch (err) {
       console.error("JPG to PDF error:", err);
-      setJpgError(
-        "Conversion error: " + (err.message || "Could not convert these images.")
-      );
+      setJpgError("Conversion error: " + (err.message || "Could not convert these images."));
     } finally {
       setLoading("");
     }
   }
 
-  // ROTATE PDF
   function selectRotateFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setRotateFile(file || null);
     setRotateResult(null);
     setRotateError(
-      !file && selectedFiles?.length
-        ? "Please select a valid PDF file."
-        : ""
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
     );
   }
 
   async function rotatePDF() {
     if (loading) return;
-
     if (!rotateFile) {
       setRotateError("Please select a PDF file first.");
       return;
@@ -1122,33 +964,24 @@ function App() {
     setRotateResult(null);
 
     try {
-      const bytes = new Uint8Array(await rotateFile.arrayBuffer());
-      const pdf = await PDFDocument.load(bytes);
+      const pdf = await PDFDocument.load(
+        new Uint8Array(await rotateFile.arrayBuffer())
+      );
       const pages = pdf.getPages();
+      if (!pages.length) throw new Error("This PDF has no pages.");
 
-      if (!pages.length) {
-        throw new Error("This PDF has no pages.");
-      }
-
-      let selectedPages = [];
-
-      if (rotatePages.trim().toLowerCase() === "all") {
-        selectedPages = pages.map((_, index) => index);
-      } else {
-        selectedPages = parsePageRanges(rotatePages, pages.length)
-          .map(page => page - 1);
-      }
+      const selectedPages = rotatePages.trim().toLowerCase() === "all"
+        ? pages.map((_, index) => index)
+        : parsePageRanges(rotatePages, pages.length).map(page => page - 1);
 
       selectedPages.forEach(index => {
         const page = pages[index];
-        const currentAngle = page.getRotation().angle;
-        page.setRotation(
-          degrees((currentAngle + Number(rotateAngle)) % 360)
-        );
+        page.setRotation(degrees(
+          (page.getRotation().angle + Number(rotateAngle)) % 360
+        ));
       });
 
       const outputBytes = await pdf.save();
-
       if (!outputBytes || outputBytes.length < 5) {
         throw new Error("Could not create the rotated PDF.");
       }
@@ -1169,32 +1002,25 @@ function App() {
     }
   }
 
-  // PROTECT PDF
   function selectProtectFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
-
     setProtectFile(file || null);
     setProtectResult(null);
     setProtectError(
-      !file && selectedFiles?.length
-        ? "Please select a valid PDF file."
-        : ""
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
     );
   }
 
   async function protectPDF() {
     if (loading) return;
-
     if (!protectFile) {
       setProtectError("Please select a PDF file first.");
       return;
     }
-
     if (protectPassword.length < 6) {
       setProtectError("Password must be at least 6 characters.");
       return;
     }
-
     if (protectPassword !== protectConfirm) {
       setProtectError("Passwords do not match.");
       return;
@@ -1210,22 +1036,15 @@ function App() {
 
     try {
       qpdf = await createModule({ locateFile: () => wasmUrl });
-
-      const bytes = new Uint8Array(await protectFile.arrayBuffer());
-
-      qpdf.FS.writeFile(inputPath, bytes);
-
-      const ownerPassword =
-        crypto.randomUUID() + crypto.randomUUID();
-
-      const exitCode = qpdf.callMain([
-        "--encrypt",
-        protectPassword,
-        ownerPassword,
-        "256",
-        "--",
+      qpdf.FS.writeFile(
         inputPath,
-        outputPath
+        new Uint8Array(await protectFile.arrayBuffer())
+      );
+
+      const ownerPassword = crypto.randomUUID() + crypto.randomUUID();
+      const exitCode = qpdf.callMain([
+        "--encrypt", protectPassword, ownerPassword, "256",
+        "--", inputPath, outputPath
       ]);
 
       if (exitCode !== 0 && exitCode !== 3) {
@@ -1233,7 +1052,6 @@ function App() {
       }
 
       const output = qpdf.FS.readFile(outputPath);
-
       if (!output || output.length < 5) {
         throw new Error("The protected PDF is empty or invalid.");
       }
@@ -1248,40 +1066,31 @@ function App() {
       });
     } catch (err) {
       console.error("PDF protection error:", err);
-      setProtectError(
-        "Protection error: " + (err.message || "Unknown error")
-      );
+      setProtectError("Protection error: " + (err.message || "Unknown error"));
     } finally {
       if (qpdf) {
         try { qpdf.FS.unlink(inputPath); } catch {}
         try { qpdf.FS.unlink(outputPath); } catch {}
       }
-
       setLoading("");
     }
   }
 
-  // UNLOCK PDF
   function selectUnlockFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
-
     setUnlockFile(file || null);
     setUnlockResult(null);
     setUnlockError(
-      !file && selectedFiles?.length
-        ? "Please select a valid PDF file."
-        : ""
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
     );
   }
 
   async function unlockPDF() {
     if (loading) return;
-
     if (!unlockFile) {
       setUnlockError("Please select a PDF file first.");
       return;
     }
-
     if (!unlockPassword) {
       setUnlockError("Please enter the PDF password.");
       return;
@@ -1297,33 +1106,26 @@ function App() {
 
     try {
       qpdf = await createModule({ locateFile: () => wasmUrl });
-
-      const bytes = new Uint8Array(await unlockFile.arrayBuffer());
-      qpdf.FS.writeFile(inputPath, bytes);
+      qpdf.FS.writeFile(
+        inputPath,
+        new Uint8Array(await unlockFile.arrayBuffer())
+      );
 
       const exitCode = qpdf.callMain([
         `--password=${unlockPassword}`,
-        "--decrypt",
-        inputPath,
-        outputPath
+        "--decrypt", inputPath, outputPath
       ]);
 
       if (exitCode !== 0 && exitCode !== 3) {
-        throw new Error(
-          "Could not unlock this PDF. Check your password and try again."
-        );
+        throw new Error("Could not unlock this PDF. Check your password and try again.");
       }
 
       const output = qpdf.FS.readFile(outputPath);
-
       if (!output || output.length < 5) {
         throw new Error("The unlocked PDF is empty or invalid.");
       }
 
-      const pdfHeader = String.fromCharCode(
-        ...Array.from(output.slice(0, 5))
-      );
-
+      const pdfHeader = String.fromCharCode(...Array.from(output.slice(0, 5)));
       if (pdfHeader !== "%PDF-") {
         throw new Error("The generated file is not a valid PDF.");
       }
@@ -1331,69 +1133,45 @@ function App() {
       setUnlockResult({
         title: "PDF unlocked successfully!",
         detail: "Your PDF is ready to download without its password.",
-        blob: new Blob([new Uint8Array(output)], {
-          type: "application/pdf"
-        }),
+        blob: new Blob([new Uint8Array(output)], { type: "application/pdf" }),
         filename: unlockFile.name.replace(/\.pdf$/i, "-unlocked.pdf"),
         downloadLabel: "Download unlocked PDF",
         anotherLabel: "Unlock another PDF"
       });
-
     } catch (err) {
       console.error("PDF unlock error:", err);
-      setUnlockError(
-        "Unlock error: " + (
-          err.message || "Could not unlock this PDF."
-        )
-      );
+      setUnlockError("Unlock error: " + (err.message || "Could not unlock this PDF."));
     } finally {
       if (qpdf) {
         try { qpdf.FS.unlink(inputPath); } catch {}
         try { qpdf.FS.unlink(outputPath); } catch {}
       }
-
       setLoading("");
     }
   }
-
-  return (
+    return (
     <div className="site">
       <header className="header">
         <a className="logo" href="#">
           <span className="logo-icon"><FileText size={25} /></span>
           <span>Kiv<span>PDF</span></span>
         </a>
-
         <nav>
           <a href="#tools">All Tools</a>
           <a href="#features">Features</a>
           <a href="#about">About</a>
         </nav>
-
         <a className="header-button" href="#merge">
           Get Started <ArrowRight size={16} />
         </a>
-
-        <button className="menu-button" aria-label="Menu">
-          <Menu />
-        </button>
+        <button className="menu-button" aria-label="Menu"><Menu /></button>
       </header>
 
       <main>
         <section className="hero">
-          <div className="eyebrow">
-            <Zap size={15} /> SIMPLE. FAST. SECURE.
-          </div>
-
-          <h1>
-            All your PDF tools.<br />
-            <span>One simple place.</span>
-          </h1>
-
-          <p>
-            Everything you need to work with PDF files.
-            Free, easy to use, and secure.
-          </p>
+          <div className="eyebrow"><Zap size={15} /> SIMPLE. FAST. SECURE.</div>
+          <h1>All your PDF tools.<br /><span>One simple place.</span></h1>
+          <p>Everything you need to work with PDF files. Free, easy to use, and secure.</p>
 
           <div className="upload-box" id="merge">
             <div className="upload-icon"><UploadCloud size={36} /></div>
@@ -1402,82 +1180,45 @@ function App() {
 
             <label className="upload-button">
               Choose PDF Files
-              <input
-                type="file"
-                accept=".pdf,application/pdf"
-                multiple
+              <input type="file" accept=".pdf,application/pdf" multiple
                 onChange={event => {
                   addFiles(event.target.files);
                   event.target.value = "";
-                }}
-              />
+                }} />
             </label>
 
             {files.length > 0 && (
               <div style={{ width: "100%", marginTop: 20, textAlign: "left" }}>
                 <strong>{files.length} PDF file(s) selected</strong>
-
                 {files.map((file, index) => (
                   <div key={`${file.name}-${index}`} style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: 10,
-                    marginTop: 8,
-                    background: "#f3f3f3",
-                    borderRadius: 8
+                    display: "flex", justifyContent: "space-between",
+                    alignItems: "center", gap: 10, padding: 10,
+                    marginTop: 8, background: "#f3f3f3", borderRadius: 8
                   }}>
-                    <span style={{ overflowWrap: "anywhere" }}>
-                      {index + 1}. {file.name}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => removeFile(index)}
+                    <span style={{ overflowWrap: "anywhere" }}>{index + 1}. {file.name}</span>
+                    <button type="button" onClick={() => removeFile(index)}
                       aria-label={`Remove ${file.name}`}
-                      style={{ border: 0, background: "transparent", cursor: "pointer" }}
-                    >
+                      style={{ border: 0, background: "transparent", cursor: "pointer" }}>
                       <X size={18} />
                     </button>
                   </div>
                 ))}
-
-                <button
-                  type="button"
-                  className="upload-button"
-                  onClick={mergePDFs}
-                  disabled={!!loading}
-                  style={{
-                    marginTop: 18,
-                    border: 0,
-                    cursor: loading ? "wait" : "pointer",
-                    opacity: loading ? 0.6 : 1
-                  }}
-                >
+                <button type="button" className="upload-button"
+                  onClick={mergePDFs} disabled={!!loading}
+                  style={{ marginTop: 18, border: 0 }}>
                   {loading === "merge" ? "Merging PDFs..." : "Merge PDFs"}
                 </button>
-
-                <ResultMessage
-                  result={mergeResult}
-                  error={mergeError}
-                  onAnother={() => tryAnother("merge")}
-                />
+                <ResultMessage result={mergeResult} error={mergeError}
+                  onAnother={() => tryAnother("merge")} />
               </div>
             )}
 
             {!files.length && (
-              <ResultMessage
-                result={mergeResult}
-                error={mergeError}
-                onAnother={() => tryAnother("merge")}
-              />
+              <ResultMessage result={mergeResult} error={mergeError}
+                onAnother={() => tryAnother("merge")} />
             )}
-
-            <small>
-              <Lock size={13} />
-              Your files are processed in your browser
-            </small>
+            <small><Lock size={13} /> Your files are processed in your browser</small>
           </div>
 
           <div className="trust-row">
@@ -1493,178 +1234,91 @@ function App() {
         </div>
 
         {/* SPLIT PDF */}
-        <section className="upload-box" id="split" style={{
-          maxWidth: 700, margin: "40px auto", padding: 30
-        }}>
+        <section className="upload-box" id="split" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
           <div className="upload-icon"><Scissors size={36} /></div>
           <h2>Split PDF files</h2>
           <p>Extract pages or divide your PDF into smaller files.</p>
-
           <label className="upload-button">
             Choose a PDF file
-            <input
-              type="file"
-              accept=".pdf,application/pdf"
+            <input type="file" accept=".pdf,application/pdf"
               onChange={event => {
                 selectSplitFile(event.target.files);
                 event.target.value = "";
-              }}
-            />
+              }} />
           </label>
 
-          {splitFile && (
-            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
-              <FileText size={16} /> {splitFile.name} ·{" "}
-              {(splitFile.size / (1024 * 1024)).toFixed(2)} MB
-            </p>
-          )}
+          {splitFile && <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+            <FileText size={16} /> {splitFile.name} · {(splitFile.size / (1024 * 1024)).toFixed(2)} MB
+          </p>}
 
           <div style={{ display: "grid", gap: 12, marginTop: 24, textAlign: "left" }}>
-            <label>
-              <input type="radio" name="splitMode"
-                checked={splitMode === "extract"}
-                onChange={() => setSplitMode("extract")} />
-              {" "}Extract selected pages into one PDF
-            </label>
-
-            <label>
-              <input type="radio" name="splitMode"
-                checked={splitMode === "single"}
-                onChange={() => setSplitMode("single")} />
-              {" "}Each page as a separate PDF
-            </label>
-
-            <label>
-              <input type="radio" name="splitMode"
-                checked={splitMode === "chunks"}
-                onChange={() => setSplitMode("chunks")} />
-              {" "}Split into groups of pages
-            </label>
+            <label><input type="radio" name="splitMode" checked={splitMode === "extract"} onChange={() => setSplitMode("extract")} /> Extract selected pages into one PDF</label>
+            <label><input type="radio" name="splitMode" checked={splitMode === "single"} onChange={() => setSplitMode("single")} /> Each page as a separate PDF</label>
+            <label><input type="radio" name="splitMode" checked={splitMode === "chunks"} onChange={() => setSplitMode("chunks")} /> Split into groups of pages</label>
           </div>
 
           {splitMode === "extract" && (
             <div style={{ marginTop: 18, textAlign: "left" }}>
               <label htmlFor="pageRanges">Page numbers or ranges</label>
-              <input
-                id="pageRanges"
-                type="text"
-                value={pageRanges}
+              <input id="pageRanges" value={pageRanges}
                 onChange={event => setPageRanges(event.target.value)}
                 placeholder="Example: 1,3,5-8"
-                style={{
-                  display: "block", width: "100%", padding: 12,
-                  marginTop: 8, boxSizing: "border-box"
-                }}
-              />
-              <small>Example: 1,3,5-8 extracts pages 1, 3, 5, 6, 7 and 8.</small>
+                style={{ display: "block", width: "100%", padding: 12, marginTop: 8, boxSizing: "border-box" }} />
             </div>
           )}
 
           {splitMode === "chunks" && (
             <div style={{ marginTop: 18, textAlign: "left" }}>
               <label htmlFor="pagesPerFile">Pages per PDF file</label>
-              <input
-                id="pagesPerFile"
-                type="number"
-                min="1"
+              <input id="pagesPerFile" type="number" min="1"
                 value={pagesPerFile}
                 onChange={event => setPagesPerFile(event.target.value)}
-                style={{
-                  display: "block", width: "100%", padding: 12, marginTop: 8
-                }}
-              />
+                style={{ display: "block", width: "100%", padding: 12, marginTop: 8 }} />
             </div>
           )}
 
-          <button
-            type="button"
-            className="upload-button"
-            onClick={splitPDF}
-            disabled={!!loading || !splitFile}
-            style={{
-              marginTop: 22, border: 0,
-              cursor: loading ? "wait" : "pointer",
-              opacity: loading || !splitFile ? 0.6 : 1
-            }}
-          >
+          <button type="button" className="upload-button" onClick={splitPDF}
+            disabled={!!loading || !splitFile} style={{ marginTop: 22, border: 0 }}>
             {loading === "split" ? "Splitting PDF..." : "Split PDF"}
           </button>
-
-          <ResultMessage
-            result={splitResult}
-            error={splitError}
-            onAnother={() => tryAnother("split")}
-          />
+          <ResultMessage result={splitResult} error={splitError}
+            onAnother={() => tryAnother("split")} />
         </section>
 
         {/* ORGANIZE PDF */}
-        <section className="upload-box" id="organize" style={{
-          maxWidth: 900, margin: "40px auto", padding: 30
-        }}>
+        <section className="upload-box" id="organize" style={{ maxWidth: 900, margin: "40px auto", padding: 30 }}>
           <div className="upload-icon"><Files size={36} /></div>
           <h2>Organize PDF</h2>
-          <p>
-            Drag pages to reorder them, rotate individual pages,
-            or remove pages you do not need.
-          </p>
+          <p>Drag pages to reorder them, rotate individual pages, or remove pages you do not need.</p>
 
           <label className="upload-button">
             Choose a PDF file
-            <input
-              type="file"
-              accept=".pdf,application/pdf"
+            <input type="file" accept=".pdf,application/pdf"
               onChange={event => {
                 selectOrganizeFile(event.target.files);
                 event.target.value = "";
-              }}
-            />
+              }} />
           </label>
 
           {organizeFile && (
             <div style={{ marginTop: 20, textAlign: "left" }}>
-              <p style={{ overflowWrap: "anywhere" }}>
-                <FileText size={16} /> {organizeFile.name}
-              </p>
-
-              {loading === "organize-preview" && (
-                <p style={{
-                  padding: 16,
-                  background: "#f5f5f5",
-                  borderRadius: 8
-                }}>
-                  Creating page previews...
-                </p>
-              )}
+              <p style={{ overflowWrap: "anywhere" }}><FileText size={16} /> {organizeFile.name}</p>
+              {loading === "organize-preview" && <p>Creating page previews...</p>}
 
               {organizePages.length > 0 && (
                 <>
-                  <div style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: 10,
-                    margin: "20px 0 14px"
-                  }}>
-                    <strong>
-                      {organizePages.length} page(s) selected
-                    </strong>
-
-                    <small>
-                      Drag and drop pages to change their order.
-                    </small>
+                  <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, margin: "20px 0 14px" }}>
+                    <strong>{organizePages.length} page(s) selected</strong>
+                    <small>Drag and drop pages to change their order.</small>
                   </div>
 
                   <div style={{
                     display: "grid",
                     gridTemplateColumns: "repeat(auto-fill, minmax(145px, 1fr))",
-                    gap: 14,
-                    width: "100%"
+                    gap: 14, width: "100%"
                   }}>
                     {organizePages.map((page, index) => (
-                      <div
-                        key={page.id}
-                        draggable
+                      <div key={page.id} draggable
                         onDragStart={() => setOrganizeDraggedId(page.id)}
                         onDragOver={event => event.preventDefault()}
                         onDrop={event => {
@@ -1673,626 +1327,302 @@ function App() {
                         }}
                         onDragEnd={() => setOrganizeDraggedId(null)}
                         style={{
-                          minWidth: 0,
-                          padding: 10,
-                          border: organizeDraggedId === page.id
-                            ? "2px dashed #555"
-                            : "1px solid #ddd",
-                          borderRadius: 10,
-                          background: organizeDraggedId === page.id
-                            ? "#f0f0f0"
-                            : "#fff",
+                          minWidth: 0, padding: 10,
+                          border: organizeDraggedId === page.id ? "2px dashed #555" : "1px solid #ddd",
+                          borderRadius: 10, background: "#fff",
                           opacity: organizeDraggedId === page.id ? 0.5 : 1,
-                          cursor: "grab",
-                          textAlign: "center",
-                          transition: "opacity 0.15s ease"
-                        }}
-                      >
-                        <div style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 5,
-                          marginBottom: 8
+                          cursor: "grab", textAlign: "center"
                         }}>
-                          <span style={{
-                            fontSize: 13,
-                            fontWeight: 700,
-                            color: "#333"
-                          }}>
-                            Page {index + 1}
-                          </span>
-
-                          <GripVertical size={17} color="#777" />
+                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                          <strong style={{ fontSize: 13 }}>Page {index + 1}</strong>
+                          <GripVertical size={17} />
                         </div>
-
                         <div style={{
-                          height: 175,
-                          display: "flex",
-                          justifyContent: "center",
-                          alignItems: "center",
-                          overflow: "hidden",
-                          background: "#f3f3f3",
-                          borderRadius: 6,
-                          padding: 5
+                          height: 175, display: "flex", justifyContent: "center",
+                          alignItems: "center", overflow: "hidden",
+                          background: "#f3f3f3", borderRadius: 6, padding: 5
                         }}>
-                          <img
-                            src={page.thumbnail}
-                            alt={`Original page ${page.id}`}
+                          <img src={page.thumbnail} alt={`Original page ${page.id}`}
                             draggable={false}
                             style={{
-                              maxWidth: "100%",
-                              maxHeight: "100%",
+                              maxWidth: "100%", maxHeight: "100%",
                               objectFit: "contain",
-                              transform: `rotate(${page.rotation}deg)`,
-                              transition: "transform 0.2s ease"
-                            }}
-                          />
+                              transform: `rotate(${page.rotation}deg)`
+                            }} />
                         </div>
-
-                        <small style={{
-                          display: "block",
-                          margin: "8px 0",
-                          color: "#666"
-                        }}>
-                          Original page {page.id}
-                        </small>
-
-                        <div style={{
-                          display: "flex",
-                          justifyContent: "center",
-                          gap: 8
-                        }}>
-                          <button
-                            type="button"
-                            title="Rotate page clockwise"
-                            aria-label={`Rotate page ${index + 1}`}
-                            onClick={() => rotateOrganizePage(page.id)}
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              width: 38,
-                              height: 36,
-                              border: "1px solid #ddd",
-                              borderRadius: 7,
-                              background: "#fff",
-                              cursor: "pointer"
-                            }}
-                          >
+                        <small style={{ display: "block", margin: "8px 0" }}>Original page {page.id}</small>
+                        <div style={{ display: "flex", justifyContent: "center", gap: 8 }}>
+                          <button type="button" onClick={() => rotateOrganizePage(page.id)}
+                            title="Rotate page" style={{ padding: 8, cursor: "pointer" }}>
                             <RotateCw size={17} />
                           </button>
-
-                          <button
-                            type="button"
-                            title="Delete page"
-                            aria-label={`Delete page ${index + 1}`}
-                            onClick={() => removeOrganizePage(page.id)}
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              width: 38,
-                              height: 36,
-                              border: "1px solid #f0caca",
-                              borderRadius: 7,
-                              background: "#fff5f5",
-                              color: "#c62828",
-                              cursor: "pointer"
-                            }}
-                          >
+                          <button type="button" onClick={() => removeOrganizePage(page.id)}
+                            title="Delete page" style={{ padding: 8, cursor: "pointer" }}>
                             <Trash2 size={17} />
                           </button>
                         </div>
                       </div>
                     ))}
                   </div>
-
-                  <p style={{
-                    marginTop: 16,
-                    padding: 12,
-                    background: "#f5f5f5",
-                    borderRadius: 8,
-                    fontSize: 13,
-                    color: "#555"
-                  }}>
-                    Tip: Hold a page and drag it to another position.
-                    The new order will be used when you save the PDF.
-                  </p>
                 </>
               )}
             </div>
           )}
 
-          <button
-            type="button"
-            className="upload-button"
-            onClick={organizePDF}
-            disabled={
-              !!loading ||
-              !organizeFile ||
-              organizePages.length === 0
-            }
-            style={{
-              marginTop: 22,
-              border: 0,
-              cursor: loading ? "wait" : "pointer",
-              opacity:
-                loading ||
-                !organizeFile ||
-                organizePages.length === 0
-                  ? 0.6
-                  : 1
-            }}
-          >
-            {loading === "organize"
-              ? "Saving PDF..."
-              : "Save Organized PDF"}
+          <button type="button" className="upload-button" onClick={organizePDF}
+            disabled={!!loading || !organizeFile || organizePages.length === 0}
+            style={{ marginTop: 22, border: 0 }}>
+            {loading === "organize" ? "Saving PDF..." : "Save Organized PDF"}
           </button>
-
-          <ResultMessage
-            result={organizeResult}
-            error={organizeError}
-            onAnother={() => tryAnother("organize")}
-          />
+          <ResultMessage result={organizeResult} error={organizeError}
+            onAnother={() => tryAnother("organize")} />
         </section>
 
         {/* COMPRESS PDF */}
-        <section className="upload-box" id="compress" style={{
-          maxWidth: 700, margin: "40px auto", padding: 30
-        }}>
+        <section className="upload-box" id="compress" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
           <div className="upload-icon"><Minimize2 size={36} /></div>
           <h2>Compress PDF files</h2>
-          <p>
-            Reduce PDF file size with safe document optimization.
-            Embedded images are preserved without modification.
-          </p>
-
+          <p>Reduce PDF file size with safe document optimization. Embedded images are preserved without modification.</p>
           <label className="upload-button">
             Choose a PDF file
-            <input
-              type="file"
-              accept=".pdf,application/pdf"
+            <input type="file" accept=".pdf,application/pdf"
               onChange={event => {
                 selectCompressFile(event.target.files);
                 event.target.value = "";
-              }}
-            />
+              }} />
           </label>
-
-          {compressFile && (
-            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
-              <FileText size={16} /> {compressFile.name} ·{" "}
-              {(compressFile.size / (1024 * 1024)).toFixed(2)} MB
-            </p>
-          )}
+          {compressFile && <p style={{ marginTop: 15 }}>{compressFile.name} · {(compressFile.size / (1024 * 1024)).toFixed(2)} MB</p>}
 
           <div style={{ display: "grid", gap: 12, marginTop: 24, textAlign: "left" }}>
-            <label>
-              <input type="radio" name="compressionLevel"
-                checked={compressionLevel === "low"}
-                onChange={() => setCompressionLevel("low")} />
-              {" "}Low – preserve original images
-            </label>
-
-            <label>
-              <input type="radio" name="compressionLevel"
-                checked={compressionLevel === "recommended"}
-                onChange={() => setCompressionLevel("recommended")} />
-              {" "}Recommended – safe document optimization
-            </label>
-
-            <label>
-              <input type="radio" name="compressionLevel"
-                checked={compressionLevel === "extreme"}
-                onChange={() => setCompressionLevel("extreme")} />
-              {" "}Extreme – same safe optimization, images preserved
-            </label>
+            <label><input type="radio" name="compressionLevel" checked={compressionLevel === "low"} onChange={() => setCompressionLevel("low")} /> Low – preserve original images</label>
+            <label><input type="radio" name="compressionLevel" checked={compressionLevel === "recommended"} onChange={() => setCompressionLevel("recommended")} /> Recommended – safe document optimization</label>
+            <label><input type="radio" name="compressionLevel" checked={compressionLevel === "extreme"} onChange={() => setCompressionLevel("extreme")} /> Extreme – same safe optimization, images preserved</label>
           </div>
-
-          <button
-            type="button"
-            className="upload-button"
-            onClick={compressPDF}
-            disabled={!!loading || !compressFile}
-            style={{
-              marginTop: 22, border: 0,
-              cursor: loading ? "wait" : "pointer",
-              opacity: loading || !compressFile ? 0.6 : 1
-            }}
-          >
+          <button type="button" className="upload-button" onClick={compressPDF}
+            disabled={!!loading || !compressFile} style={{ marginTop: 22, border: 0 }}>
             {loading === "compress" ? "Optimizing PDF..." : "Compress PDF"}
           </button>
-
-          <ResultMessage
-            result={compressResult}
-            error={compressError}
-            onAnother={() => tryAnother("compress")}
-          />
+          <ResultMessage result={compressResult} error={compressError}
+            onAnother={() => tryAnother("compress")} />
         </section>
 
         {/* PDF TO JPG */}
-        <section className="upload-box" id="pdf-to-jpg" style={{
-          maxWidth: 700, margin: "40px auto", padding: 30
-        }}>
+        <section className="upload-box" id="pdf-to-jpg" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
           <div className="upload-icon"><Image size={36} /></div>
           <h2>PDF to JPG</h2>
           <p>Convert every page of your PDF into a high-quality JPG image.</p>
-
           <label className="upload-button">
             Choose a PDF file
-            <input
-              type="file"
-              accept=".pdf,application/pdf"
+            <input type="file" accept=".pdf,application/pdf"
               onChange={event => {
                 selectImagePdf(event.target.files);
                 event.target.value = "";
-              }}
-            />
+              }} />
           </label>
-
-          {imageFile && (
-            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
-              <FileText size={16} /> {imageFile.name} ·{" "}
-              {(imageFile.size / (1024 * 1024)).toFixed(2)} MB
-            </p>
-          )}
-
-          <button
-            type="button"
-            className="upload-button"
-            onClick={convertPdfToJpg}
-            disabled={!!loading || !imageFile}
-            style={{
-              marginTop: 22,
-              border: 0,
-              cursor: loading ? "wait" : "pointer",
-              opacity: loading || !imageFile ? 0.6 : 1
-            }}
-          >
+          {imageFile && <p style={{ marginTop: 15 }}>{imageFile.name} · {(imageFile.size / (1024 * 1024)).toFixed(2)} MB</p>}
+          <button type="button" className="upload-button" onClick={convertPdfToJpg}
+            disabled={!!loading || !imageFile} style={{ marginTop: 22, border: 0 }}>
             {loading === "image" ? "Converting PDF to JPG..." : "Convert to JPG"}
           </button>
-
-          <ResultMessage
-            result={imageResult}
-            error={imageError}
-            onAnother={() => tryAnother("image")}
-          />
+          <ResultMessage result={imageResult} error={imageError}
+            onAnother={() => tryAnother("image")} />
         </section>
 
         {/* JPG TO PDF */}
-        <section className="upload-box" id="jpg-to-pdf" style={{
-          maxWidth: 700, margin: "40px auto", padding: 30
-        }}>
+        <section className="upload-box" id="jpg-to-pdf" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
           <div className="upload-icon"><FileType size={36} /></div>
           <h2>JPG to PDF</h2>
           <p>Convert JPG, JPEG and PNG images into one PDF file.</p>
-
           <label className="upload-button">
             Choose Images
-            <input
-              type="file"
-              accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-              multiple
+            <input type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple
               onChange={event => {
                 selectJpgFiles(event.target.files);
                 event.target.value = "";
-              }}
-            />
+              }} />
           </label>
 
           {jpgFiles.length > 0 && (
-            <div style={{
-              width: "100%",
-              marginTop: 20,
-              textAlign: "left"
-            }}>
+            <div style={{ width: "100%", marginTop: 20, textAlign: "left" }}>
               <strong>{jpgFiles.length} image(s) selected</strong>
-
               {jpgFiles.map((file, index) => (
                 <div key={`${file.name}-${index}`} style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 10,
-                  marginTop: 8,
-                  background: "#f3f3f3",
-                  borderRadius: 8
+                  display: "flex", justifyContent: "space-between",
+                  alignItems: "center", gap: 10, padding: 10,
+                  marginTop: 8, background: "#f3f3f3", borderRadius: 8
                 }}>
-                  <span style={{ overflowWrap: "anywhere" }}>
-                    {index + 1}. {file.name}
-                    {" · "}
-                    {(file.size / (1024 * 1024)).toFixed(2)} MB
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => removeJpgFile(index)}
-                    aria-label={`Remove ${file.name}`}
-                    style={{
-                      border: 0,
-                      background: "transparent",
-                      cursor: "pointer",
-                      flexShrink: 0
-                    }}
-                  >
+                  <span>{index + 1}. {file.name}</span>
+                  <button type="button" onClick={() => removeJpgFile(index)}
+                    style={{ border: 0, background: "transparent", cursor: "pointer" }}>
                     <X size={18} />
                   </button>
                 </div>
               ))}
-
-              <button
-                type="button"
-                className="upload-button"
-                onClick={convertJpgToPdf}
-                disabled={!!loading}
-                style={{
-                  marginTop: 18,
-                  border: 0,
-                  cursor: loading ? "wait" : "pointer",
-                  opacity: loading ? 0.6 : 1
-                }}
-              >
+              <button type="button" className="upload-button"
+                onClick={convertJpgToPdf} disabled={!!loading}
+                style={{ marginTop: 18, border: 0 }}>
                 {loading === "jpg" ? "Converting Images..." : "Convert to PDF"}
               </button>
             </div>
           )}
-
-          <ResultMessage
-            result={jpgResult}
-            error={jpgError}
-            onAnother={() => tryAnother("jpg")}
-          />
+          <ResultMessage result={jpgResult} error={jpgError}
+            onAnother={() => tryAnother("jpg")} />
         </section>
 
         {/* ROTATE PDF */}
-        <section className="upload-box" id="rotate" style={{
-          maxWidth: 700, margin: "40px auto", padding: 30
-        }}>
+        <section className="upload-box" id="rotate" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
           <div className="upload-icon"><RotateCw size={36} /></div>
           <h2>Rotate PDF</h2>
           <p>Rotate all pages or selected pages in your PDF.</p>
-
           <label className="upload-button">
             Choose a PDF file
-            <input
-              type="file"
-              accept=".pdf,application/pdf"
+            <input type="file" accept=".pdf,application/pdf"
               onChange={event => {
                 selectRotateFile(event.target.files);
                 event.target.value = "";
-              }}
-            />
+              }} />
           </label>
+          {rotateFile && <p style={{ marginTop: 15 }}>{rotateFile.name}</p>}
 
-          {rotateFile && (
-            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
-              <FileText size={16} /> {rotateFile.name} ·{" "}
-              {(rotateFile.size / (1024 * 1024)).toFixed(2)} MB
-            </p>
-          )}
-
-          <div style={{
-            display: "grid",
-            gap: 12,
-            marginTop: 22,
-            textAlign: "left"
-          }}>
+          <div style={{ display: "grid", gap: 12, marginTop: 22, textAlign: "left" }}>
             <label htmlFor="rotatePages">Pages to rotate</label>
-
-            <input
-              id="rotatePages"
-              type="text"
-              value={rotatePages}
+            <input id="rotatePages" value={rotatePages}
               onChange={event => setRotatePages(event.target.value)}
-              placeholder="all or 1,3,5-8"
-              style={{
-                padding: 12,
-                width: "100%",
-                boxSizing: "border-box"
-              }}
-            />
-
-            <small>
-              Enter "all" or page numbers such as 1,3,5-8.
-            </small>
-
+              placeholder="all or 1,3,5-8" style={{ padding: 12 }} />
+            <small>Enter "all" or page numbers such as 1,3,5-8.</small>
             <label htmlFor="rotateAngle">Rotation angle</label>
-
-            <select
-              id="rotateAngle"
-              value={rotateAngle}
+            <select id="rotateAngle" value={rotateAngle}
               onChange={event => setRotateAngle(Number(event.target.value))}
-              style={{ padding: 12 }}
-            >
+              style={{ padding: 12 }}>
               <option value={90}>90° clockwise</option>
               <option value={180}>180°</option>
               <option value={270}>270° clockwise</option>
             </select>
           </div>
-
-          <button
-            type="button"
-            className="upload-button"
-            onClick={rotatePDF}
-            disabled={!!loading || !rotateFile}
-            style={{
-              marginTop: 22,
-              border: 0,
-              cursor: loading ? "wait" : "pointer",
-              opacity: loading || !rotateFile ? 0.6 : 1
-            }}
-          >
+          <button type="button" className="upload-button" onClick={rotatePDF}
+            disabled={!!loading || !rotateFile} style={{ marginTop: 22, border: 0 }}>
             {loading === "rotate" ? "Rotating PDF..." : "Rotate PDF"}
           </button>
-
-          <ResultMessage
-            result={rotateResult}
-            error={rotateError}
-            onAnother={() => tryAnother("rotate")}
-          />
+          <ResultMessage result={rotateResult} error={rotateError}
+            onAnother={() => tryAnother("rotate")} />
         </section>
 
         {/* PROTECT PDF */}
-        <section className="upload-box" id="protect" style={{
-          maxWidth: 700, margin: "40px auto", padding: 30
-        }}>
+        <section className="upload-box" id="protect" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
           <div className="upload-icon"><ShieldCheck size={36} /></div>
           <h2>Protect PDF</h2>
           <p>Add a password to prevent unauthorized access to your PDF.</p>
-
           <label className="upload-button">
             Choose a PDF file
-            <input
-              type="file"
-              accept=".pdf,application/pdf"
+            <input type="file" accept=".pdf,application/pdf"
               onChange={event => {
                 selectProtectFile(event.target.files);
                 event.target.value = "";
-              }}
-            />
+              }} />
           </label>
+          {protectFile && <p style={{ marginTop: 15 }}>{protectFile.name}</p>}
 
-          {protectFile && (
-            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
-              <FileText size={16} /> {protectFile.name} ·{" "}
-              {(protectFile.size / (1024 * 1024)).toFixed(2)} MB
-            </p>
-          )}
-
-          <div style={{
-            display: "grid",
-            gap: 12,
-            marginTop: 22,
-            textAlign: "left"
-          }}>
+          <div style={{ display: "grid", gap: 12, marginTop: 22, textAlign: "left" }}>
             <label htmlFor="protectPassword">Password</label>
-
-            <input
-              id="protectPassword"
-              type="password"
-              value={protectPassword}
+            <input id="protectPassword" type="password" value={protectPassword}
               onChange={event => setProtectPassword(event.target.value)}
-              placeholder="Enter password (at least 6 characters)"
-              autoComplete="new-password"
-              style={{
-                padding: 12,
-                width: "100%",
-                boxSizing: "border-box"
-              }}
-            />
-
+              placeholder="At least 6 characters" autoComplete="new-password"
+              style={{ padding: 12 }} />
             <label htmlFor="protectConfirm">Confirm password</label>
-
-            <input
-              id="protectConfirm"
-              type="password"
-              value={protectConfirm}
+            <input id="protectConfirm" type="password" value={protectConfirm}
               onChange={event => setProtectConfirm(event.target.value)}
-              placeholder="Enter password again"
-              autoComplete="new-password"
-              style={{
-                padding: 12,
-                width: "100%",
-                boxSizing: "border-box"
-              }}
-            />
+              placeholder="Enter password again" autoComplete="new-password"
+              style={{ padding: 12 }} />
           </div>
-
-          <button
-            type="button"
-            className="upload-button"
-            onClick={protectPDF}
-            disabled={!!loading || !protectFile}
-            style={{
-              marginTop: 22,
-              border: 0,
-              cursor: loading ? "wait" : "pointer",
-              opacity: loading || !protectFile ? 0.6 : 1
-            }}
-          >
+          <button type="button" className="upload-button" onClick={protectPDF}
+            disabled={!!loading || !protectFile} style={{ marginTop: 22, border: 0 }}>
             {loading === "protect" ? "Protecting PDF..." : "Protect PDF"}
           </button>
-
-          <ResultMessage
-            result={protectResult}
-            error={protectError}
-            onAnother={() => tryAnother("protect")}
-          />
+          <ResultMessage result={protectResult} error={protectError}
+            onAnother={() => tryAnother("protect")} />
         </section>
 
         {/* UNLOCK PDF */}
-        <section className="upload-box" id="unlock" style={{
-          maxWidth: 700, margin: "40px auto", padding: 30
-        }}>
+        <section className="upload-box" id="unlock" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
           <div className="upload-icon"><Unlock size={36} /></div>
           <h2>Unlock PDF</h2>
           <p>Remove the password from your PDF using its current password.</p>
-
           <label className="upload-button">
             Choose a PDF file
-            <input
-              type="file"
-              accept=".pdf,application/pdf"
+            <input type="file" accept=".pdf,application/pdf"
               onChange={event => {
                 selectUnlockFile(event.target.files);
                 event.target.value = "";
-              }}
-            />
+              }} />
           </label>
+          {unlockFile && <p style={{ marginTop: 15 }}>{unlockFile.name}</p>}
 
-          {unlockFile && (
-            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
-              <FileText size={16} /> {unlockFile.name} ·{" "}
-              {(unlockFile.size / (1024 * 1024)).toFixed(2)} MB
-            </p>
-          )}
-
-          <div style={{
-            display: "grid",
-            gap: 12,
-            marginTop: 22,
-            textAlign: "left"
-          }}>
+          <div style={{ display: "grid", gap: 12, marginTop: 22, textAlign: "left" }}>
             <label htmlFor="unlockPassword">PDF password</label>
-
-            <input
-              id="unlockPassword"
-              type="password"
-              value={unlockPassword}
+            <input id="unlockPassword" type="password" value={unlockPassword}
               onChange={event => setUnlockPassword(event.target.value)}
               placeholder="Enter your current PDF password"
-              autoComplete="current-password"
-              style={{
-                padding: 12,
-                width: "100%",
-                boxSizing: "border-box"
-              }}
-            />
+              autoComplete="current-password" style={{ padding: 12 }} />
           </div>
-
-          <button
-            type="button"
-            className="upload-button"
-            onClick={unlockPDF}
+          <button type="button" className="upload-button" onClick={unlockPDF}
             disabled={!!loading || !unlockFile || !unlockPassword}
-            style={{
-              marginTop: 22,
-              border: 0,
-              cursor: loading ? "wait" : "pointer",
-              opacity: loading || !unlockFile || !unlockPassword ? 0.6 : 1
-            }}
-          >
+            style={{ marginTop: 22, border: 0 }}>
             {loading === "unlock" ? "Unlocking PDF..." : "Unlock PDF"}
           </button>
-
-          <ResultMessage
-            result={unlockResult}
-            error={unlockError}
-            onAnother={() => tryAnother("unlock")}
-          />
+          <ResultMessage result={unlockResult} error={unlockError}
+            onAnother={() => tryAnother("unlock")} />
         </section>
+
+        {/* NEW TOOL WORKSPACE */}
+        {selectedTool && !selectedTool.active && (
+          <section className="upload-box new-tool-workspace"
+            id="new-tool-workspace"
+            style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
+            <button type="button"
+              onClick={() => {
+                setSelectedTool(null);
+                setNewToolFile(null);
+              }}
+              style={{
+                display: "flex", alignItems: "center", gap: 7,
+                border: 0, background: "transparent",
+                cursor: "pointer", marginBottom: 20
+              }}>
+              <ArrowRight size={17} style={{ transform: "rotate(180deg)" }} />
+              Back to tools
+            </button>
+
+            <div className="upload-icon">
+              {React.createElement(selectedTool.icon, { size: 36 })}
+            </div>
+            <h2>{selectedTool.name}</h2>
+            <p>{selectedTool.desc}</p>
+
+            <label className="upload-button">
+              Choose PDF File
+              <input type="file" accept=".pdf,application/pdf"
+                onChange={event => {
+                  const file = Array.from(event.target.files || []).find(isPdf);
+                  setNewToolFile(file || null);
+                  event.target.value = "";
+                }} />
+            </label>
+
+            {newToolFile && (
+              <p style={{ marginTop: 18, overflowWrap: "anywhere" }}>
+                <FileText size={16} /> {newToolFile.name}
+              </p>
+            )}
+
+            <p style={{
+              marginTop: 22, padding: 14,
+              background: "#f5f5f5", borderRadius: 9,
+              color: "#555", fontSize: 14
+            }}>
+              مساحة العمل جاهزة لإضافة وظيفة هذه الأداة. اختر ملف PDF للبدء.
+            </p>
+          </section>
+        )}
 
         {/* TOOLS */}
         <section className="tools-section" id="tools">
@@ -2305,85 +1635,71 @@ function App() {
             <a href="#tools">Explore tools <ArrowRight size={16} /></a>
           </div>
 
-          {/* TOOL SEARCH */}
           <div className="tools-search">
             <Search size={19} />
-
-            <input
-              type="text"
-              placeholder="Search PDF tools..."
+            <input type="text" placeholder="Search PDF tools..."
               value={toolSearch}
-              onChange={(event) => setToolSearch(event.target.value)}
-            />
-
+              onChange={event => setToolSearch(event.target.value)} />
             {toolSearch && (
-              <button
-                type="button"
-                onClick={() => setToolSearch("")}
-              >
-                Clear
-              </button>
+              <button type="button" onClick={() => setToolSearch("")}>Clear</button>
             )}
           </div>
 
           <div className="tools-grid">
-            {tools
-              .filter(tool =>
-                `${tool.name} ${tool.desc}`
-                  .toLowerCase()
-                  .includes(toolSearch.toLowerCase())
-              )
-              .map(tool => {
-                const Icon = tool.icon;
-
-                return (
-                  <article
-                    className="tool-card"
-                    key={tool.name}
-                    onClick={() => {
-                      const targets = {
-                        "Merge PDF": "merge",
-                        "Split PDF": "split",
-                        "Organize PDF": "organize",
-                        "Compress PDF": "compress",
-                        "PDF to JPG": "pdf-to-jpg",
-                        "JPG to PDF": "jpg-to-pdf",
-                        "Rotate PDF": "rotate",
-                        "Protect PDF": "protect",
-                        "Unlock PDF": "unlock"
-                      };
-
-                      const target = targets[tool.name];
-
-                      if (target) {
-                        document.getElementById(target)?.scrollIntoView({
+            {tools.filter(tool =>
+              `${tool.name} ${tool.desc}`.toLowerCase().includes(toolSearch.toLowerCase())
+            ).map(tool => {
+              const Icon = tool.icon;
+              return (
+                <article className="tool-card" key={tool.name}
+                  role="button" tabIndex={0}
+                  onClick={() => {
+                    if (tool.active && tool.target) {
+                      document.getElementById(tool.target)?.scrollIntoView({
+                        behavior: "smooth"
+                      });
+                    } else {
+                      setSelectedTool(tool);
+                      setNewToolFile(null);
+                      setTimeout(() => {
+                        document.getElementById("new-tool-workspace")?.scrollIntoView({
                           behavior: "smooth"
                         });
+                      }, 100);
+                    }
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      if (tool.active && tool.target) {
+                        document.getElementById(tool.target)?.scrollIntoView({
+                          behavior: "smooth"
+                        });
+                      } else {
+                        setSelectedTool(tool);
+                        setNewToolFile(null);
+                        setTimeout(() => {
+                          document.getElementById("new-tool-workspace")?.scrollIntoView({
+                            behavior: "smooth"
+                          });
+                        }, 100);
                       }
-                    }}
-                    style={{
-                      cursor: "pointer"
-                    }}
-                  >
-                    <div className="tool-icon"><Icon size={23} /></div>
-                    <h3>{tool.name}</h3>
-                    <p>{tool.desc}</p>
-                    <span className="card-arrow"><ArrowRight size={18} /></span>
-                  </article>
-                );
-              })}
+                    }
+                  }}
+                  style={{ cursor: "pointer" }}>
+                  <div className="tool-icon"><Icon size={23} /></div>
+                  <h3>{tool.name}</h3>
+                  <p>{tool.desc}</p>
+                  <span className="card-arrow"><ArrowRight size={18} /></span>
+                </article>
+              );
+            })}
           </div>
 
           {tools.filter(tool =>
-            `${tool.name} ${tool.desc}`
-              .toLowerCase()
-              .includes(toolSearch.toLowerCase())
+            `${tool.name} ${tool.desc}`.toLowerCase().includes(toolSearch.toLowerCase())
           ).length === 0 && (
-            <p style={{
-              textAlign: "center",
-              color: "#888",
-              padding: 30
-            }}>
+            <p style={{ textAlign: "center", color: "#888", padding: 30 }}>
               No tools found. Try another search.
             </p>
           )}
@@ -2398,20 +1714,17 @@ function App() {
         <section className="features" id="features">
           <span className="eyebrow">WHY KIVPDF?</span>
           <h2>PDF work made effortless.</h2>
-
           <div className="feature-grid">
             <div>
               <ShieldCheck />
               <h3>Privacy First</h3>
               <p>Your documents deserve secure handling.</p>
             </div>
-
             <div>
               <Zap />
               <h3>Lightning Fast</h3>
               <p>Simple tools with a smooth experience.</p>
             </div>
-
             <div>
               <Globe />
               <h3>Anywhere Access</h3>
@@ -2431,9 +1744,7 @@ function App() {
           <span className="logo-icon"><FileText /></span>
           KivPDF
         </a>
-
         <p>Simple PDF tools for everyone.</p>
-
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} KivPDF. All rights reserved.</span>
           <span>Privacy · Terms · Contact</span>
