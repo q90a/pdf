@@ -14,7 +14,7 @@ import {
   FileText, Files, Scissors, Minimize2, Image, RotateCw,
   ShieldCheck, Unlock, FileType, ArrowRight, UploadCloud,
   Zap, Lock, Globe, Menu, X, Download, CheckCircle2, RefreshCw,
-  Trash2, GripVertical, Search
+  Trash2, GripVertical, Search, Layers
 } from "lucide-react";
 
 import "./style.css";
@@ -80,7 +80,6 @@ function App() {
   const [organizeDraggedId, setOrganizeDraggedId] = useState(null);
 
   const [compressFile, setCompressFile] = useState(null);
-  const [compressionLevel, setCompressionLevel] = useState("recommended");
 
   const [imageFile, setImageFile] = useState(null);
   const [imageResult, setImageResult] = useState(null);
@@ -780,8 +779,7 @@ function App() {
       setLoading("");
     }
   }
-
-  function selectImagePdf(selectedFiles) {
+    function selectImagePdf(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setImageFile(file || null);
     setImageResult(null);
@@ -1149,11 +1147,12 @@ function App() {
       setLoading("");
     }
   }
-    return (
+
+  return (
     <div className="site">
       <header className="header">
         <a className="logo" href="#">
-          <span className="logo-icon"><FileText size={25} /></span>
+          <span className="logo-icon"><Layers size={25} /></span>
           <span>Kiv<span>PDF</span></span>
         </a>
         <nav>
@@ -1164,7 +1163,7 @@ function App() {
         <a className="header-button" href="#merge">
           Get Started <ArrowRight size={16} />
         </a>
-        <button className="menu-button" aria-label="Menu"><Menu /></button>
+        <button className="menu-button" aria-label="Open menu"><Menu /></button>
       </header>
 
       <main>
@@ -1230,11 +1229,11 @@ function App() {
 
         <div className="ad-container">
           <span>ADVERTISEMENT</span>
-          <div>Google AdSense</div>
+          <div>Ad Space</div>
         </div>
 
         {/* SPLIT PDF */}
-        <section className="upload-box" id="split" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
+        <section className="upload-box" id="split">
           <div className="upload-icon"><Scissors size={36} /></div>
           <h2>Split PDF files</h2>
           <p>Extract pages or divide your PDF into smaller files.</p>
@@ -1286,7 +1285,7 @@ function App() {
         </section>
 
         {/* ORGANIZE PDF */}
-        <section className="upload-box" id="organize" style={{ maxWidth: 900, margin: "40px auto", padding: 30 }}>
+        <section className="upload-box organize-box" id="organize">
           <div className="upload-icon"><Files size={36} /></div>
           <h2>Organize PDF</h2>
           <p>Drag pages to reorder them, rotate individual pages, or remove pages you do not need.</p>
@@ -1379,7 +1378,7 @@ function App() {
         </section>
 
         {/* COMPRESS PDF */}
-        <section className="upload-box" id="compress" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
+        <section className="upload-box" id="compress">
           <div className="upload-icon"><Minimize2 size={36} /></div>
           <h2>Compress PDF files</h2>
           <p>Reduce PDF file size with safe document optimization. Embedded images are preserved without modification.</p>
@@ -1393,11 +1392,6 @@ function App() {
           </label>
           {compressFile && <p style={{ marginTop: 15 }}>{compressFile.name} · {(compressFile.size / (1024 * 1024)).toFixed(2)} MB</p>}
 
-          <div style={{ display: "grid", gap: 12, marginTop: 24, textAlign: "left" }}>
-            <label><input type="radio" name="compressionLevel" checked={compressionLevel === "low"} onChange={() => setCompressionLevel("low")} /> Low – preserve original images</label>
-            <label><input type="radio" name="compressionLevel" checked={compressionLevel === "recommended"} onChange={() => setCompressionLevel("recommended")} /> Recommended – safe document optimization</label>
-            <label><input type="radio" name="compressionLevel" checked={compressionLevel === "extreme"} onChange={() => setCompressionLevel("extreme")} /> Extreme – same safe optimization, images preserved</label>
-          </div>
           <button type="button" className="upload-button" onClick={compressPDF}
             disabled={!!loading || !compressFile} style={{ marginTop: 22, border: 0 }}>
             {loading === "compress" ? "Optimizing PDF..." : "Compress PDF"}
@@ -1407,7 +1401,7 @@ function App() {
         </section>
 
         {/* PDF TO JPG */}
-        <section className="upload-box" id="pdf-to-jpg" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
+        <section className="upload-box" id="pdf-to-jpg">
           <div className="upload-icon"><Image size={36} /></div>
           <h2>PDF to JPG</h2>
           <p>Convert every page of your PDF into a high-quality JPG image.</p>
@@ -1429,7 +1423,7 @@ function App() {
         </section>
 
         {/* JPG TO PDF */}
-        <section className="upload-box" id="jpg-to-pdf" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
+        <section className="upload-box" id="jpg-to-pdf">
           <div className="upload-icon"><FileType size={36} /></div>
           <h2>JPG to PDF</h2>
           <p>Convert JPG, JPEG and PNG images into one PDF file.</p>
@@ -1470,7 +1464,7 @@ function App() {
         </section>
 
         {/* ROTATE PDF */}
-        <section className="upload-box" id="rotate" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
+        <section className="upload-box" id="rotate">
           <div className="upload-icon"><RotateCw size={36} /></div>
           <h2>Rotate PDF</h2>
           <p>Rotate all pages or selected pages in your PDF.</p>
@@ -1508,7 +1502,7 @@ function App() {
         </section>
 
         {/* PROTECT PDF */}
-        <section className="upload-box" id="protect" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
+        <section className="upload-box" id="protect">
           <div className="upload-icon"><ShieldCheck size={36} /></div>
           <h2>Protect PDF</h2>
           <p>Add a password to prevent unauthorized access to your PDF.</p>
@@ -1543,7 +1537,7 @@ function App() {
         </section>
 
         {/* UNLOCK PDF */}
-        <section className="upload-box" id="unlock" style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
+        <section className="upload-box" id="unlock">
           <div className="upload-icon"><Unlock size={36} /></div>
           <h2>Unlock PDF</h2>
           <p>Remove the password from your PDF using its current password.</p>
@@ -1576,8 +1570,7 @@ function App() {
         {/* NEW TOOL WORKSPACE */}
         {selectedTool && !selectedTool.active && (
           <section className="upload-box new-tool-workspace"
-            id="new-tool-workspace"
-            style={{ maxWidth: 700, margin: "40px auto", padding: 30 }}>
+            id="new-tool-workspace">
             <button type="button"
               onClick={() => {
                 setSelectedTool(null);
@@ -1619,22 +1612,13 @@ function App() {
               background: "#f5f5f5", borderRadius: 9,
               color: "#555", fontSize: 14
             }}>
-              مساحة العمل جاهزة لإضافة وظيفة هذه الأداة. اختر ملف PDF للبدء.
+              This tool's workspace is ready. Its PDF processing feature is not available yet.
             </p>
           </section>
         )}
 
         {/* TOOLS */}
         <section className="tools-section" id="tools">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">YOUR PDF WORKSPACE</span>
-              <h2>Everything you need</h2>
-              <p>Powerful PDF tools, made simple.</p>
-            </div>
-            <a href="#tools">Explore tools <ArrowRight size={16} /></a>
-          </div>
-
           <div className="tools-search">
             <Search size={19} />
             <input type="text" placeholder="Search PDF tools..."
@@ -1707,7 +1691,7 @@ function App() {
 
         <div className="ad-container">
           <span>ADVERTISEMENT</span>
-          <div>Google AdSense</div>
+          <div>Ad Space</div>
         </div>
 
         {/* FEATURES */}
@@ -1735,13 +1719,13 @@ function App() {
 
         <div className="ad-container">
           <span>ADVERTISEMENT</span>
-          <div>Google AdSense</div>
+          <div>Ad Space</div>
         </div>
       </main>
 
       <footer id="about">
         <a className="logo footer-logo" href="#">
-          <span className="logo-icon"><FileText /></span>
+          <span className="logo-icon"><Layers /></span>
           KivPDF
         </a>
         <p>Simple PDF tools for everyone.</p>
