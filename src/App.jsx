@@ -2,6 +2,8 @@
 import React, { useState } from "react";
 import { PDFDocument } from "pdf-lib";
 import JSZip from "jszip";
+import * as pdfjsLib from "pdfjs-dist";
+import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 import createModule from "@soulehshaikh99/qpdf-wasm";
 import wasmUrl from "@soulehshaikh99/qpdf-wasm/dist/qpdf.wasm?url";
@@ -16,6 +18,8 @@ import {
 } from "lucide-react";
 
 import "./style.css";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 const tools = [
   { name: "Merge PDF", desc: "Combine multiple PDF files into one.", icon: Files },
@@ -37,6 +41,10 @@ function App() {
 
   const [compressFile, setCompressFile] = useState(null);
   const [compressionLevel, setCompressionLevel] = useState("recommended");
+
+  const [imageFile, setImageFile] = useState(null);
+  const [imageResult, setImageResult] = useState(null);
+  const [imageError, setImageError] = useState("");
 
   const [loading, setLoading] = useState("");
   const [mergeResult, setMergeResult] = useState(null);
@@ -79,7 +87,6 @@ function App() {
 
     link.href = url;
     link.download = filename;
-
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -109,6 +116,12 @@ function App() {
       setCompressFile(null);
       setCompressResult(null);
       setCompressError("");
+    }
+
+    if (type === "image") {
+      setImageFile(null);
+      setImageResult(null);
+      setImageError("");
     }
   }
 
@@ -153,6 +166,59 @@ function App() {
           {result.detail}
         </p>
 
+        {result.type === "image" && result.images && (
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+            gap: 14,
+            margin: "20px 0"
+          }}>
+            {result.images.map(image => (
+              <div key={image.name} style={{
+                background: "#fff",
+                border: "1px solid #e5e5e5",
+                borderRadius: 10,
+                padding: 10,
+                minWidth: 0
+              }}>
+                <img
+                  src={image.url}
+                  alt={image.name}
+                  style={{
+                    width: "100%",
+                    height: 180,
+                    objectFit: "contain",
+                    display: "block",
+                    marginBottom: 10
+                  }}
+                />
+                <strong style={{
+                  display: "block",
+                  fontSize: 13,
+                  overflowWrap: "anywhere",
+                  marginBottom: 8
+                }}>
+                  {image.name}
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => downloadBlob(image.blob, image.name)}
+                  style={{
+                    width: "100%",
+                    border: "1px solid #ddd",
+                    background: "#fff",
+                    padding: 9,
+                    borderRadius: 7,
+                    cursor: "pointer"
+                  }}
+                >
+                  <Download size={14} /> Download JPG
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         {result.type === "split" && result.files && (
           <div style={{
             textAlign: "left",
@@ -160,9 +226,7 @@ function App() {
             display: "grid",
             gap: 10
           }}>
-            <h4 style={{ margin: "0 0 5px" }}>
-              Your split files
-            </h4>
+            <h4 style={{ margin: "0 0 5px" }}>Your split files</h4>
 
             {result.files.map(file => (
               <div key={file.name} style={{
@@ -176,15 +240,11 @@ function App() {
                 borderRadius: 9
               }}>
                 <div style={{ minWidth: 0 }}>
-                  <strong style={{
-                    display: "block",
-                    overflowWrap: "anywhere"
-                  }}>
+                  <strong style={{ display: "block", overflowWrap: "anywhere" }}>
                     {file.name}
                   </strong>
                   <small>{file.pages} page(s)</small>
                 </div>
-
                 <button
                   type="button"
                   onClick={() => downloadSplitFile(file)}
@@ -200,8 +260,7 @@ function App() {
                     flexShrink: 0
                   }}
                 >
-                  <Download size={15} />
-                  Download
+                  <Download size={15} /> Download
                 </button>
               </div>
             ))}
@@ -221,14 +280,12 @@ function App() {
                 {(result.compression.originalSize / (1024 * 1024)).toFixed(2)} MB
               </strong>
             </div>
-
             <div style={{ background: "#fff", padding: 10, borderRadius: 8 }}>
               <small>After</small>
               <strong style={{ display: "block", marginTop: 5 }}>
                 {(result.compression.newSize / (1024 * 1024)).toFixed(2)} MB
               </strong>
             </div>
-
             <div style={{ background: "#fff", padding: 10, borderRadius: 8 }}>
               <small>Saved</small>
               <strong style={{ display: "block", marginTop: 5 }}>
@@ -293,26 +350,18 @@ function App() {
     const inputPaths = [];
 
     try {
-      qpdf = await createModule({
-        locateFile: () => wasmUrl
-      });
+      qpdf = await createModule({ locateFile: () => wasmUrl });
 
       for (let i = 0; i < files.length; i++) {
         const path = `/input_${i}.pdf`;
         const bytes = new Uint8Array(await files[i].arrayBuffer());
-
         qpdf.FS.writeFile(path, bytes);
         inputPaths.push(path);
       }
 
       const outputPath = "/KivPDF-Merged.pdf";
-
       const exitCode = qpdf.callMain([
-        "--empty",
-        "--pages",
-        ...inputPaths,
-        "--",
-        outputPath
+        "--empty", "--pages", ...inputPaths, "--", outputPath
       ]);
 
       if (exitCode !== 0 && exitCode !== 3) {
@@ -334,7 +383,6 @@ function App() {
         downloadLabel: "Download merged PDF",
         anotherLabel: "Merge another PDF"
       });
-
     } catch (err) {
       console.error("QPDF merge error:", err);
       setMergeError("Merge error: " + (err.message || "Unknown error"));
@@ -417,14 +465,9 @@ function App() {
         downloadLabel: "Download optimized PDF",
         anotherLabel: "Compress another PDF",
         compression: {
-          originalSize,
-          newSize,
-          saved,
-          percentage,
-          reduced
+          originalSize, newSize, saved, percentage, reduced
         }
       });
-
     } catch (err) {
       console.error("PDF compression error:", err);
       setCompressError("Compression error: " + (err.message || "Unknown error"));
@@ -438,7 +481,6 @@ function App() {
 
   function selectCompressFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
-
     setCompressFile(file || null);
     setCompressResult(null);
     setCompressError(
@@ -473,9 +515,7 @@ function App() {
         );
       }
 
-      for (let page = start; page <= end; page++) {
-        pages.add(page);
-      }
+      for (let page = start; page <= end; page++) pages.add(page);
     }
 
     return Array.from(pages).sort((a, b) => a - b);
@@ -498,9 +538,7 @@ function App() {
       const sourcePdf = await PDFDocument.load(bytes);
       const totalPages = sourcePdf.getPageCount();
 
-      if (totalPages === 0) {
-        throw new Error("This PDF has no pages.");
-      }
+      if (totalPages === 0) throw new Error("This PDF has no pages.");
 
       let groups = [];
 
@@ -517,20 +555,16 @@ function App() {
 
         for (let i = 1; i <= totalPages; i += size) {
           const group = [];
-
           for (let j = i; j < Math.min(i + size, totalPages + 1); j++) {
             group.push(j);
           }
-
           groups.push(group);
         }
       } else {
         throw new Error("Please select a valid split method.");
       }
 
-      if (!groups.length) {
-        throw new Error("No pages were selected.");
-      }
+      if (!groups.length) throw new Error("No pages were selected.");
 
       const zip = new JSZip();
       const baseName = splitFile.name.replace(/\.pdf$/i, "");
@@ -538,12 +572,9 @@ function App() {
 
       for (let i = 0; i < groups.length; i++) {
         const newPdf = await PDFDocument.create();
-
         const copiedPages = await newPdf.copyPages(
-          sourcePdf,
-          groups[i].map(page => page - 1)
+          sourcePdf, groups[i].map(page => page - 1)
         );
-
         copiedPages.forEach(page => newPdf.addPage(page));
 
         const outputBytes = await newPdf.save();
@@ -552,17 +583,14 @@ function App() {
           throw new Error(`Could not create PDF file ${i + 1}.`);
         }
 
-        const fileName =
-          splitMode === "extract"
-            ? `${baseName}-extracted.pdf`
-            : splitMode === "single"
-              ? `${baseName}-page-${i + 1}.pdf`
-              : `${baseName}-part-${i + 1}.pdf`;
+        const fileName = splitMode === "extract"
+          ? `${baseName}-extracted.pdf`
+          : splitMode === "single"
+            ? `${baseName}-page-${i + 1}.pdf`
+            : `${baseName}-part-${i + 1}.pdf`;
 
         const blob = new Blob([outputBytes], { type: "application/pdf" });
-
         zip.file(fileName, outputBytes);
-
         outputFiles.push({
           name: fileName,
           pages: groups[i].length,
@@ -586,7 +614,6 @@ function App() {
         anotherLabel: "Split another PDF",
         files: outputFiles
       });
-
     } catch (err) {
       console.error("PDF split error:", err);
       setSplitError("Split error: " + (err.message || "Unknown error"));
@@ -597,7 +624,6 @@ function App() {
 
   function selectSplitFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
-
     setSplitFile(file || null);
     setSplitResult(null);
     setSplitError(
@@ -605,6 +631,112 @@ function App() {
         ? "Please select a valid PDF file."
         : ""
     );
+  }
+
+  // PDF TO JPG
+  function selectImagePdf(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(isPdf);
+    setImageFile(file || null);
+    setImageResult(null);
+    setImageError(
+      !file && selectedFiles?.length
+        ? "Please select a valid PDF file."
+        : ""
+    );
+  }
+
+  async function convertPdfToJpg() {
+    if (loading) return;
+
+    if (!imageFile) {
+      setImageError("Please select a PDF file first.");
+      return;
+    }
+
+    setLoading("image");
+    setImageError("");
+    setImageResult(null);
+
+    let pdf;
+
+    try {
+      const bytes = new Uint8Array(await imageFile.arrayBuffer());
+
+      pdf = await pdfjsLib.getDocument({
+        data: bytes
+      }).promise;
+
+      const zip = new JSZip();
+      const images = [];
+      const baseName = imageFile.name.replace(/\.pdf$/i, "");
+
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        const page = await pdf.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 1.6 });
+
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+          throw new Error("Your browser could not create an image canvas.");
+        }
+
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+
+        await page.render({
+          canvasContext: context,
+          viewport
+        }).promise;
+
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob(
+            result => result
+              ? resolve(result)
+              : reject(new Error("Could not create JPG image.")),
+            "image/jpeg",
+            0.90
+          );
+        });
+
+        const fileName = `${baseName}-page-${pageNumber}.jpg`;
+        const url = URL.createObjectURL(blob);
+
+        zip.file(fileName, blob);
+        images.push({ name: fileName, blob, url });
+
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup();
+      }
+
+      const zipBlob = await zip.generateAsync({
+        type: "blob",
+        compression: "DEFLATE",
+        compressionOptions: { level: 3 }
+      });
+
+      setImageResult({
+        type: "image",
+        title: "PDF converted to JPG!",
+        detail: `${images.length} JPG image(s) created successfully.`,
+        blob: zipBlob,
+        filename: `${baseName}-images.zip`,
+        downloadLabel: "Download all JPG images (ZIP)",
+        anotherLabel: "Convert another PDF",
+        images
+      });
+    } catch (err) {
+      console.error("PDF to JPG error:", err);
+      setImageError(
+        "Conversion error: " + (err.message || "Could not convert this PDF.")
+      );
+    } finally {
+      if (pdf) {
+        try { await pdf.destroy(); } catch {}
+      }
+      setLoading("");
+    }
   }
 
   return (
@@ -682,7 +814,6 @@ function App() {
                     <span style={{ overflowWrap: "anywhere" }}>
                       {index + 1}. {file.name}
                     </span>
-
                     <button
                       type="button"
                       onClick={() => removeFile(index)}
@@ -745,9 +876,7 @@ function App() {
 
         {/* SPLIT PDF */}
         <section className="upload-box" id="split" style={{
-          maxWidth: 700,
-          margin: "40px auto",
-          padding: 30
+          maxWidth: 700, margin: "40px auto", padding: 30
         }}>
           <div className="upload-icon"><Scissors size={36} /></div>
           <h2>Split PDF files</h2>
@@ -774,32 +903,21 @@ function App() {
 
           <div style={{ display: "grid", gap: 12, marginTop: 24, textAlign: "left" }}>
             <label>
-              <input
-                type="radio"
-                name="splitMode"
+              <input type="radio" name="splitMode"
                 checked={splitMode === "extract"}
-                onChange={() => setSplitMode("extract")}
-              />
+                onChange={() => setSplitMode("extract")} />
               {" "}Extract selected pages into one PDF
             </label>
-
             <label>
-              <input
-                type="radio"
-                name="splitMode"
+              <input type="radio" name="splitMode"
                 checked={splitMode === "single"}
-                onChange={() => setSplitMode("single")}
-              />
+                onChange={() => setSplitMode("single")} />
               {" "}Each page as a separate PDF
             </label>
-
             <label>
-              <input
-                type="radio"
-                name="splitMode"
+              <input type="radio" name="splitMode"
                 checked={splitMode === "chunks"}
-                onChange={() => setSplitMode("chunks")}
-              />
+                onChange={() => setSplitMode("chunks")} />
               {" "}Split into groups of pages
             </label>
           </div>
@@ -814,11 +932,8 @@ function App() {
                 onChange={event => setPageRanges(event.target.value)}
                 placeholder="Example: 1,3,5-8"
                 style={{
-                  display: "block",
-                  width: "100%",
-                  padding: 12,
-                  marginTop: 8,
-                  boxSizing: "border-box"
+                  display: "block", width: "100%", padding: 12,
+                  marginTop: 8, boxSizing: "border-box"
                 }}
               />
               <small>Example: 1,3,5-8 extracts pages 1, 3, 5, 6, 7 and 8.</small>
@@ -835,11 +950,7 @@ function App() {
                 value={pagesPerFile}
                 onChange={event => setPagesPerFile(event.target.value)}
                 style={{
-                  display: "block",
-                  width: "100%",
-                  padding: 12,
-                  marginTop: 8,
-                  boxSizing: "border-box"
+                  display: "block", width: "100%", padding: 12, marginTop: 8
                 }}
               />
             </div>
@@ -851,8 +962,7 @@ function App() {
             onClick={splitPDF}
             disabled={!!loading || !splitFile}
             style={{
-              marginTop: 22,
-              border: 0,
+              marginTop: 22, border: 0,
               cursor: loading ? "wait" : "pointer",
               opacity: loading || !splitFile ? 0.6 : 1
             }}
@@ -869,13 +979,10 @@ function App() {
 
         {/* COMPRESS PDF */}
         <section className="upload-box" id="compress" style={{
-          maxWidth: 700,
-          margin: "40px auto",
-          padding: 30
+          maxWidth: 700, margin: "40px auto", padding: 30
         }}>
           <div className="upload-icon"><Minimize2 size={36} /></div>
           <h2>Compress PDF files</h2>
-
           <p>
             Reduce PDF file size with safe document optimization.
             Embedded images are preserved without modification.
@@ -902,32 +1009,21 @@ function App() {
 
           <div style={{ display: "grid", gap: 12, marginTop: 24, textAlign: "left" }}>
             <label>
-              <input
-                type="radio"
-                name="compressionLevel"
+              <input type="radio" name="compressionLevel"
                 checked={compressionLevel === "low"}
-                onChange={() => setCompressionLevel("low")}
-              />
+                onChange={() => setCompressionLevel("low")} />
               {" "}Low – preserve original images
             </label>
-
             <label>
-              <input
-                type="radio"
-                name="compressionLevel"
+              <input type="radio" name="compressionLevel"
                 checked={compressionLevel === "recommended"}
-                onChange={() => setCompressionLevel("recommended")}
-              />
+                onChange={() => setCompressionLevel("recommended")} />
               {" "}Recommended – safe document optimization
             </label>
-
             <label>
-              <input
-                type="radio"
-                name="compressionLevel"
+              <input type="radio" name="compressionLevel"
                 checked={compressionLevel === "extreme"}
-                onChange={() => setCompressionLevel("extreme")}
-              />
+                onChange={() => setCompressionLevel("extreme")} />
               {" "}Extreme – same safe optimization, images preserved
             </label>
           </div>
@@ -938,8 +1034,7 @@ function App() {
             onClick={compressPDF}
             disabled={!!loading || !compressFile}
             style={{
-              marginTop: 22,
-              border: 0,
+              marginTop: 22, border: 0,
               cursor: loading ? "wait" : "pointer",
               opacity: loading || !compressFile ? 0.6 : 1
             }}
@@ -954,6 +1049,55 @@ function App() {
           />
         </section>
 
+        {/* PDF TO JPG */}
+        <section className="upload-box" id="pdf-to-jpg" style={{
+          maxWidth: 700, margin: "40px auto", padding: 30
+        }}>
+          <div className="upload-icon"><Image size={36} /></div>
+          <h2>PDF to JPG</h2>
+          <p>Convert every page of your PDF into a high-quality JPG image.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={event => {
+                selectImagePdf(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+
+          {imageFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {imageFile.name} ·{" "}
+              {(imageFile.size / (1024 * 1024)).toFixed(2)} MB
+            </p>
+          )}
+
+          <button
+            type="button"
+            className="upload-button"
+            onClick={convertPdfToJpg}
+            disabled={!!loading || !imageFile}
+            style={{
+              marginTop: 22,
+              border: 0,
+              cursor: loading ? "wait" : "pointer",
+              opacity: loading || !imageFile ? 0.6 : 1
+            }}
+          >
+            {loading === "image" ? "Converting PDF to JPG..." : "Convert to JPG"}
+          </button>
+
+          <ResultMessage
+            result={imageResult}
+            error={imageError}
+            onAnother={() => tryAnother("image")}
+          />
+        </section>
+
         {/* TOOLS */}
         <section className="tools-section" id="tools">
           <div className="section-heading">
@@ -962,7 +1106,6 @@ function App() {
               <h2>Everything you need</h2>
               <p>Powerful PDF tools, made simple.</p>
             </div>
-
             <a href="#tools">Explore tools <ArrowRight size={16} /></a>
           </div>
 
@@ -975,11 +1118,14 @@ function App() {
                   className="tool-card"
                   key={tool.name}
                   onClick={() => {
-                    const target =
-                      tool.name === "Merge PDF" ? "merge" :
-                      tool.name === "Split PDF" ? "split" :
-                      tool.name === "Compress PDF" ? "compress" :
-                      null;
+                    const targets = {
+                      "Merge PDF": "merge",
+                      "Split PDF": "split",
+                      "Compress PDF": "compress",
+                      "PDF to JPG": "pdf-to-jpg"
+                    };
+
+                    const target = targets[tool.name];
 
                     if (target) {
                       document.getElementById(target)?.scrollIntoView({
@@ -988,9 +1134,9 @@ function App() {
                     }
                   }}
                   style={{
-                    cursor: ["Merge PDF", "Split PDF", "Compress PDF"].includes(tool.name)
-                      ? "pointer"
-                      : "default"
+                    cursor: [
+                      "Merge PDF", "Split PDF", "Compress PDF", "PDF to JPG"
+                    ].includes(tool.name) ? "pointer" : "default"
                   }}
                 >
                   <div className="tool-icon"><Icon size={23} /></div>
@@ -1019,13 +1165,11 @@ function App() {
               <h3>Privacy First</h3>
               <p>Your documents deserve secure handling.</p>
             </div>
-
             <div>
               <Zap />
               <h3>Lightning Fast</h3>
               <p>Simple tools with a smooth experience.</p>
             </div>
-
             <div>
               <Globe />
               <h3>Anywhere Access</h3>
@@ -1045,9 +1189,7 @@ function App() {
           <span className="logo-icon"><FileText /></span>
           KivPDF
         </a>
-
         <p>Simple PDF tools for everyone.</p>
-
         <div className="footer-bottom">
           <span>© {new Date().getFullYear()} KivPDF. All rights reserved.</span>
           <span>Privacy · Terms · Contact</span>
