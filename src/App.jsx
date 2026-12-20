@@ -59,6 +59,12 @@ function App() {
   const [protectResult, setProtectResult] = useState(null);
   const [protectError, setProtectError] = useState("");
 
+  // UNLOCK PDF STATES
+  const [unlockFile, setUnlockFile] = useState(null);
+  const [unlockPassword, setUnlockPassword] = useState("");
+  const [unlockResult, setUnlockResult] = useState(null);
+  const [unlockError, setUnlockError] = useState("");
+
   const [loading, setLoading] = useState("");
 
   const [mergeResult, setMergeResult] = useState(null);
@@ -152,6 +158,13 @@ function App() {
       setProtectConfirm("");
       setProtectResult(null);
       setProtectError("");
+    }
+
+    if (type === "unlock") {
+      setUnlockFile(null);
+      setUnlockPassword("");
+      setUnlockResult(null);
+      setUnlockError("");
     }
   }
 
@@ -938,6 +951,102 @@ function App() {
     }
   }
 
+  // UNLOCK PDF
+  function selectUnlockFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(isPdf);
+
+    setUnlockFile(file || null);
+    setUnlockResult(null);
+    setUnlockError(
+      !file && selectedFiles?.length
+        ? "Please select a valid PDF file."
+        : ""
+    );
+  }
+
+  async function unlockPDF() {
+    if (loading) return;
+
+    if (!unlockFile) {
+      setUnlockError("Please select a PDF file first.");
+      return;
+    }
+
+    if (!unlockPassword) {
+      setUnlockError("Please enter the PDF password.");
+      return;
+    }
+
+    setLoading("unlock");
+    setUnlockError("");
+    setUnlockResult(null);
+
+    let qpdf;
+    const inputPath = "/unlock-input.pdf";
+    const outputPath = "/unlock-output.pdf";
+
+    try {
+      qpdf = await createModule({ locateFile: () => wasmUrl });
+
+      const bytes = new Uint8Array(await unlockFile.arrayBuffer());
+      qpdf.FS.writeFile(inputPath, bytes);
+
+      const exitCode = qpdf.callMain([
+        `--password=${unlockPassword}`,
+        "--decrypt",
+        inputPath,
+        outputPath
+      ]);
+
+      if (exitCode !== 0 && exitCode !== 3) {
+        throw new Error(
+          "Could not unlock this PDF. Check your password and try again."
+        );
+      }
+
+      const output = qpdf.FS.readFile(outputPath);
+
+      if (!output || output.length < 5) {
+        throw new Error("The unlocked PDF is empty or invalid.");
+      }
+
+      // Check that the generated file is a PDF.
+      const pdfHeader = String.fromCharCode(
+        ...Array.from(output.slice(0, 5))
+      );
+
+      if (pdfHeader !== "%PDF-") {
+        throw new Error("The generated file is not a valid PDF.");
+      }
+
+      setUnlockResult({
+        title: "PDF unlocked successfully!",
+        detail: "Your PDF is ready to download without its password.",
+        blob: new Blob([new Uint8Array(output)], {
+          type: "application/pdf"
+        }),
+        filename: unlockFile.name.replace(/\.pdf$/i, "-unlocked.pdf"),
+        downloadLabel: "Download unlocked PDF",
+        anotherLabel: "Unlock another PDF"
+      });
+
+    } catch (err) {
+      console.error("PDF unlock error:", err);
+      setUnlockError(
+        "Unlock error: " + (
+          err.message || "Could not unlock this PDF."
+        )
+      );
+    } finally {
+      if (qpdf) {
+        try { qpdf.FS.unlink(inputPath); } catch {}
+        try { qpdf.FS.unlink(outputPath); } catch {}
+      }
+
+      setLoading("");
+    }
+  }
+
   return (
     <div className="site">
       <header className="header">
@@ -1478,6 +1587,78 @@ function App() {
           />
         </section>
 
+        {/* UNLOCK PDF */}
+        <section className="upload-box" id="unlock" style={{
+          maxWidth: 700, margin: "40px auto", padding: 30
+        }}>
+          <div className="upload-icon"><Unlock size={36} /></div>
+          <h2>Unlock PDF</h2>
+          <p>Remove the password from your PDF using its current password.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={event => {
+                selectUnlockFile(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+
+          {unlockFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {unlockFile.name} ·{" "}
+              {(unlockFile.size / (1024 * 1024)).toFixed(2)} MB
+            </p>
+          )}
+
+          <div style={{
+            display: "grid",
+            gap: 12,
+            marginTop: 22,
+            textAlign: "left"
+          }}>
+            <label htmlFor="unlockPassword">PDF password</label>
+
+            <input
+              id="unlockPassword"
+              type="password"
+              value={unlockPassword}
+              onChange={event => setUnlockPassword(event.target.value)}
+              placeholder="Enter your current PDF password"
+              autoComplete="current-password"
+              style={{
+                padding: 12,
+                width: "100%",
+                boxSizing: "border-box"
+              }}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="upload-button"
+            onClick={unlockPDF}
+            disabled={!!loading || !unlockFile || !unlockPassword}
+            style={{
+              marginTop: 22,
+              border: 0,
+              cursor: loading ? "wait" : "pointer",
+              opacity: loading || !unlockFile || !unlockPassword ? 0.6 : 1
+            }}
+          >
+            {loading === "unlock" ? "Unlocking PDF..." : "Unlock PDF"}
+          </button>
+
+          <ResultMessage
+            result={unlockResult}
+            error={unlockError}
+            onAnother={() => tryAnother("unlock")}
+          />
+        </section>
+
         {/* TOOLS */}
         <section className="tools-section" id="tools">
           <div className="section-heading">
@@ -1504,7 +1685,8 @@ function App() {
                       "Compress PDF": "compress",
                       "PDF to JPG": "pdf-to-jpg",
                       "Rotate PDF": "rotate",
-                      "Protect PDF": "protect"
+                      "Protect PDF": "protect",
+                      "Unlock PDF": "unlock"
                     };
 
                     const target = targets[tool.name];
@@ -1518,7 +1700,8 @@ function App() {
                   style={{
                     cursor: [
                       "Merge PDF", "Split PDF", "Compress PDF",
-                      "PDF to JPG", "Rotate PDF", "Protect PDF"
+                      "PDF to JPG", "Rotate PDF", "Protect PDF",
+                      "Unlock PDF"
                     ].includes(tool.name) ? "pointer" : "default"
                   }}
                 >
