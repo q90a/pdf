@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import { PDFDocument, degrees } from "pdf-lib";
 import JSZip from "jszip";
@@ -14,7 +15,7 @@ import {
   FileText, Files, Scissors, Minimize2, Image, RotateCw,
   ShieldCheck, Unlock, FileType, ArrowRight, UploadCloud,
   Zap, Lock, Globe, Menu, X, Download, CheckCircle2, RefreshCw,
-  Trash2, GripVertical
+  Trash2, GripVertical, Search
 } from "lucide-react";
 
 import "./style.css";
@@ -35,6 +36,7 @@ const tools = [
 
 function App() {
   const [files, setFiles] = useState([]);
+  const [toolSearch, setToolSearch] = useState("");
 
   const [splitFile, setSplitFile] = useState(null);
   const [splitMode, setSplitMode] = useState("extract");
@@ -899,7 +901,7 @@ function App() {
   }
 
   // PDF TO JPG
-    function selectImagePdf(selectedFiles) {
+  function selectImagePdf(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setImageFile(file || null);
     setImageResult(null);
@@ -1786,10 +1788,6 @@ function App() {
                     ))}
                   </div>
 
-                  {organizePages.length === 0 && (
-                    <p>No pages left. Select another PDF to continue.</p>
-                  )}
-
                   <p style={{
                     marginTop: 16,
                     padding: 12,
@@ -2307,51 +2305,88 @@ function App() {
             <a href="#tools">Explore tools <ArrowRight size={16} /></a>
           </div>
 
-          <div className="tools-grid">
-            {tools.map(tool => {
-              const Icon = tool.icon;
+          {/* TOOL SEARCH */}
+          <div className="tools-search">
+            <Search size={19} />
 
-              return (
-                <article
-                  className="tool-card"
-                  key={tool.name}
-                  onClick={() => {
-                    const targets = {
-                      "Merge PDF": "merge",
-                      "Split PDF": "split",
-                      "Organize PDF": "organize",
-                      "Compress PDF": "compress",
-                      "PDF to JPG": "pdf-to-jpg",
-                      "JPG to PDF": "jpg-to-pdf",
-                      "Rotate PDF": "rotate",
-                      "Protect PDF": "protect",
-                      "Unlock PDF": "unlock"
-                    };
+            <input
+              type="text"
+              placeholder="Search PDF tools..."
+              value={toolSearch}
+              onChange={(event) => setToolSearch(event.target.value)}
+            />
 
-                    const target = targets[tool.name];
-
-                    if (target) {
-                      document.getElementById(target)?.scrollIntoView({
-                        behavior: "smooth"
-                      });
-                    }
-                  }}
-                  style={{
-                    cursor: [
-                      "Merge PDF", "Split PDF", "Organize PDF",
-                      "Compress PDF", "PDF to JPG", "JPG to PDF",
-                      "Rotate PDF", "Protect PDF", "Unlock PDF"
-                    ].includes(tool.name) ? "pointer" : "default"
-                  }}
-                >
-                  <div className="tool-icon"><Icon size={23} /></div>
-                  <h3>{tool.name}</h3>
-                  <p>{tool.desc}</p>
-                  <span className="card-arrow"><ArrowRight size={18} /></span>
-                </article>
-              );
-            })}
+            {toolSearch && (
+              <button
+                type="button"
+                onClick={() => setToolSearch("")}
+              >
+                Clear
+              </button>
+            )}
           </div>
+
+          <div className="tools-grid">
+            {tools
+              .filter(tool =>
+                `${tool.name} ${tool.desc}`
+                  .toLowerCase()
+                  .includes(toolSearch.toLowerCase())
+              )
+              .map(tool => {
+                const Icon = tool.icon;
+
+                return (
+                  <article
+                    className="tool-card"
+                    key={tool.name}
+                    onClick={() => {
+                      const targets = {
+                        "Merge PDF": "merge",
+                        "Split PDF": "split",
+                        "Organize PDF": "organize",
+                        "Compress PDF": "compress",
+                        "PDF to JPG": "pdf-to-jpg",
+                        "JPG to PDF": "jpg-to-pdf",
+                        "Rotate PDF": "rotate",
+                        "Protect PDF": "protect",
+                        "Unlock PDF": "unlock"
+                      };
+
+                      const target = targets[tool.name];
+
+                      if (target) {
+                        document.getElementById(target)?.scrollIntoView({
+                          behavior: "smooth"
+                        });
+                      }
+                    }}
+                    style={{
+                      cursor: "pointer"
+                    }}
+                  >
+                    <div className="tool-icon"><Icon size={23} /></div>
+                    <h3>{tool.name}</h3>
+                    <p>{tool.desc}</p>
+                    <span className="card-arrow"><ArrowRight size={18} /></span>
+                  </article>
+                );
+              })}
+          </div>
+
+          {tools.filter(tool =>
+            `${tool.name} ${tool.desc}`
+              .toLowerCase()
+              .includes(toolSearch.toLowerCase())
+          ).length === 0 && (
+            <p style={{
+              textAlign: "center",
+              color: "#888",
+              padding: 30
+            }}>
+              No tools found. Try another search.
+            </p>
+          )}
         </section>
 
         <div className="ad-container">
