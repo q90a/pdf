@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import { PDFDocument, degrees } from "pdf-lib";
 import JSZip from "jszip";
@@ -46,6 +45,11 @@ function App() {
   const [imageFile, setImageFile] = useState(null);
   const [imageResult, setImageResult] = useState(null);
   const [imageError, setImageError] = useState("");
+
+  // JPG TO PDF STATES
+  const [jpgFiles, setJpgFiles] = useState([]);
+  const [jpgResult, setJpgResult] = useState(null);
+  const [jpgError, setJpgError] = useState("");
 
   const [rotateFile, setRotateFile] = useState(null);
   const [rotateAngle, setRotateAngle] = useState(90);
@@ -142,6 +146,12 @@ function App() {
       setImageFile(null);
       setImageResult(null);
       setImageError("");
+    }
+
+    if (type === "jpg") {
+      setJpgFiles([]);
+      setJpgResult(null);
+      setJpgError("");
     }
 
     if (type === "rotate") {
@@ -787,7 +797,97 @@ function App() {
     }
   }
 
-  // ROTATE PDF
+  // JPG TO PDF
+  function selectJpgFiles(selectedFiles) {
+    const selected = Array.from(selectedFiles || []);
+
+    const validFiles = selected.filter(file => {
+      const name = file.name.toLowerCase();
+      return (
+        ["image/jpeg", "image/png"].includes(file.type) ||
+        /\.(jpe?g|png)$/.test(name)
+      );
+    });
+
+    setJpgFiles(current => [...current, ...validFiles]);
+    setJpgResult(null);
+    setJpgError(
+      validFiles.length !== selected.length
+        ? "Only JPG, JPEG and PNG images are accepted."
+        : ""
+    );
+  }
+
+  function removeJpgFile(index) {
+    setJpgFiles(current => current.filter((_, i) => i !== index));
+    setJpgResult(null);
+    setJpgError("");
+  }
+
+  async function convertJpgToPdf() {
+    if (loading) return;
+
+    if (!jpgFiles.length) {
+      setJpgError("Please select at least one image.");
+      return;
+    }
+
+    setLoading("jpg");
+    setJpgError("");
+    setJpgResult(null);
+
+    try {
+      const pdf = await PDFDocument.create();
+
+      for (const file of jpgFiles) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const name = file.name.toLowerCase();
+
+        let embeddedImage;
+
+        if (name.endsWith(".png") || file.type === "image/png") {
+          embeddedImage = await pdf.embedPng(bytes);
+        } else {
+          embeddedImage = await pdf.embedJpg(bytes);
+        }
+
+        const page = pdf.addPage([
+          embeddedImage.width,
+          embeddedImage.height
+        ]);
+
+        page.drawImage(embeddedImage, {
+          x: 0,
+          y: 0,
+          width: embeddedImage.width,
+          height: embeddedImage.height
+        });
+      }
+
+      const outputBytes = await pdf.save();
+
+      if (!outputBytes || outputBytes.length < 5) {
+        throw new Error("Could not create the PDF file.");
+      }
+
+      setJpgResult({
+        title: "Images converted to PDF!",
+        detail: `${jpgFiles.length} image(s) added successfully.`,
+        blob: new Blob([outputBytes], { type: "application/pdf" }),
+        filename: "KivPDF-Images.pdf",
+        downloadLabel: "Download PDF",
+        anotherLabel: "Convert another set of images"
+      });
+    } catch (err) {
+      console.error("JPG to PDF error:", err);
+      setJpgError(
+        "Conversion error: " + (err.message || "Could not convert these images.")
+      );
+    } finally {
+      setLoading("");
+    }
+  }
+    // ROTATE PDF
   function selectRotateFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setRotateFile(file || null);
@@ -1010,7 +1110,6 @@ function App() {
         throw new Error("The unlocked PDF is empty or invalid.");
       }
 
-      // Check that the generated file is a PDF.
       const pdfHeader = String.fromCharCode(
         ...Array.from(output.slice(0, 5))
       );
@@ -1411,6 +1510,92 @@ function App() {
           />
         </section>
 
+        {/* JPG TO PDF */}
+        <section className="upload-box" id="jpg-to-pdf" style={{
+          maxWidth: 700, margin: "40px auto", padding: 30
+        }}>
+          <div className="upload-icon"><FileType size={36} /></div>
+          <h2>JPG to PDF</h2>
+          <p>Convert JPG, JPEG and PNG images into one PDF file.</p>
+
+          <label className="upload-button">
+            Choose Images
+            <input
+              type="file"
+              accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+              multiple
+              onChange={event => {
+                selectJpgFiles(event.target.files);
+                event.target.value = "";
+              }}
+            />
+          </label>
+
+          {jpgFiles.length > 0 && (
+            <div style={{
+              width: "100%",
+              marginTop: 20,
+              textAlign: "left"
+            }}>
+              <strong>{jpgFiles.length} image(s) selected</strong>
+
+              {jpgFiles.map((file, index) => (
+                <div key={`${file.name}-${index}`} style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: 10,
+                  marginTop: 8,
+                  background: "#f3f3f3",
+                  borderRadius: 8
+                }}>
+                  <span style={{ overflowWrap: "anywhere" }}>
+                    {index + 1}. {file.name}
+                    {" · "}
+                    {(file.size / (1024 * 1024)).toFixed(2)} MB
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => removeJpgFile(index)}
+                    aria-label={`Remove ${file.name}`}
+                    style={{
+                      border: 0,
+                      background: "transparent",
+                      cursor: "pointer",
+                      flexShrink: 0
+                    }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              ))}
+
+              <button
+                type="button"
+                className="upload-button"
+                onClick={convertJpgToPdf}
+                disabled={!!loading}
+                style={{
+                  marginTop: 18,
+                  border: 0,
+                  cursor: loading ? "wait" : "pointer",
+                  opacity: loading ? 0.6 : 1
+                }}
+              >
+                {loading === "jpg" ? "Converting Images..." : "Convert to PDF"}
+              </button>
+            </div>
+          )}
+
+          <ResultMessage
+            result={jpgResult}
+            error={jpgError}
+            onAnother={() => tryAnother("jpg")}
+          />
+        </section>
+
         {/* ROTATE PDF */}
         <section className="upload-box" id="rotate" style={{
           maxWidth: 700, margin: "40px auto", padding: 30
@@ -1684,6 +1869,7 @@ function App() {
                       "Split PDF": "split",
                       "Compress PDF": "compress",
                       "PDF to JPG": "pdf-to-jpg",
+                      "JPG to PDF": "jpg-to-pdf",
                       "Rotate PDF": "rotate",
                       "Protect PDF": "protect",
                       "Unlock PDF": "unlock"
@@ -1700,8 +1886,8 @@ function App() {
                   style={{
                     cursor: [
                       "Merge PDF", "Split PDF", "Compress PDF",
-                      "PDF to JPG", "Rotate PDF", "Protect PDF",
-                      "Unlock PDF"
+                      "PDF to JPG", "JPG to PDF", "Rotate PDF",
+                      "Protect PDF", "Unlock PDF"
                     ].includes(tool.name) ? "pointer" : "default"
                   }}
                 >
