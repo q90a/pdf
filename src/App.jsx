@@ -752,6 +752,18 @@ function App() {
     setOrganizeResult(null);
   }
 
+  function moveOrganizePageByStep(index, direction) {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= organizePages.length) return;
+    setOrganizePages(current => {
+      const updated = [...current];
+      [updated[index], updated[targetIndex]] = [updated[targetIndex], updated[index]];
+      return updated;
+    });
+    setOrganizeResult(null);
+    setOrganizeError("");
+  }
+
   async function organizePDF() {
     if (loading) return;
     if (!organizeFile) {
@@ -1328,32 +1340,43 @@ function App() {
     try {
       const bytes = new Uint8Array(await ocrFile.arrayBuffer());
       pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
-
-      worker = await createWorker(ocrLanguage);
       let fullText = "";
+      let ocrPages = 0;
 
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
         setLoading(`ocr-${pageNumber}`);
         const page = await pdf.getPage(pageNumber);
-        const viewport = page.getViewport({ scale: 1.8 });
-        const canvas = document.createElement("canvas");
-        const context = canvas.getContext("2d");
+        const textContent = await page.getTextContent();
+        const nativeText = textContent.items
+          .map(item => typeof item.str === "string" ? item.str : "")
+          .join(" ")
+          .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, " ")
+          .replace(/\\s+/g, " ")
+          .trim();
 
-        if (!context) {
-          throw new Error("Your browser could not create an OCR canvas.");
+        let pageText = nativeText;
+        if (nativeText.replace(/\\s/g, "").length < 20) {
+          if (!worker) worker = await createWorker(ocrLanguage);
+          const viewport = page.getViewport({ scale: 2.2 });
+          const canvas = document.createElement("canvas");
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("Your browser could not create an OCR canvas.");
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          await page.render({ canvasContext: context, viewport }).promise;
+          const recognition = await worker.recognize(canvas);
+          pageText = (recognition.data.text || "")
+            .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, " ")
+            .replace(/[ \\t]+/g, " ")
+            .replace(/\\n{3,}/g, "\\n\\n")
+            .trim();
+          ocrPages++;
+          canvas.width = 0;
+          canvas.height = 0;
         }
 
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-
-        await page.render({ canvasContext: context, viewport }).promise;
-
-        const recognition = await worker.recognize(canvas);
-        fullText += `\n\n--- Page ${pageNumber} ---\n\n`;
-        fullText += recognition.data.text || "";
-
-        canvas.width = 0;
-        canvas.height = 0;
+        fullText += `\\n\\n--- Page ${pageNumber} ---\\n\\n`;
+        fullText += pageText || "[No text detected]";
         page.cleanup();
       }
 
@@ -1362,10 +1385,10 @@ function App() {
       });
 
       setOcrResult({
-        title: "OCR completed successfully!",
-        detail: `Text recognized from ${pdf.numPages} page(s).`,
+        title: "Text extraction completed!",
+        detail: `Text extracted from ${pdf.numPages} page(s). OCR was used on ${ocrPages} page(s) with little or no embedded text.`,
         blob: textBlob,
-        filename: ocrFile.name.replace(/\.pdf$/i, "-ocr.txt"),
+        filename: ocrFile.name.replace(/\\.pdf$/i, "-ocr.txt"),
         downloadLabel: "Download recognized text",
         anotherLabel: "Run OCR on another PDF"
       });
@@ -1991,6 +2014,18 @@ function App() {
                           <button type="button" onClick={() => rotateOrganizePage(page.id)}
                             title="Rotate page" style={{ padding: 8, cursor: "pointer" }}>
                             <RotateCw size={17} />
+                          </button>
+                          <button type="button" onClick={() => moveOrganizePageByStep(index, -1)}
+                            title="Move page up" aria-label={`Move page ${index + 1} up`}
+                            disabled={index === 0}
+                            style={{ padding: 8, cursor: index === 0 ? "not-allowed" : "pointer", opacity: index === 0 ? 0.4 : 1 }}>
+                            ↑
+                          </button>
+                          <button type="button" onClick={() => moveOrganizePageByStep(index, 1)}
+                            title="Move page down" aria-label={`Move page ${index + 1} down`}
+                            disabled={index === organizePages.length - 1}
+                            style={{ padding: 8, cursor: index === organizePages.length - 1 ? "not-allowed" : "pointer", opacity: index === organizePages.length - 1 ? 0.4 : 1 }}>
+                            ↓
                           </button>
                           <button type="button" onClick={() => removeOrganizePage(page.id)}
                             title="Delete page" style={{ padding: 8, cursor: "pointer" }}>
