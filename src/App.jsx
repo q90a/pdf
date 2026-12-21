@@ -45,15 +45,15 @@ const tools = [
   { name: "PDF to Excel", desc: "Extract PDF tables into Excel.", icon: FileText },
   { name: "PDF to PowerPoint", desc: "Convert PDF pages into slides.", icon: FileText },
   { name: "Extract Images", desc: "Extract images embedded in a PDF.", icon: Image },
-  { name: "Edit PDF", desc: "Edit text and content in PDF files.", icon: FileText, ready: true },
+  { name: "Edit PDF", desc: "Edit text and content in PDF files.", icon: FileText },
   { name: "Add Page Numbers", desc: "Add page numbers to your PDF.", icon: FileText },
   { name: "Watermark PDF", desc: "Add a watermark to PDF pages.", icon: FileText, ready: true },
   { name: "Crop PDF", desc: "Crop PDF page margins.", icon: FileType, ready: true },
   { name: "Resize PDF", desc: "Change the size of PDF pages.", icon: FileType, ready: true },
-  { name: "Sign PDF", desc: "Add your signature to a PDF.", icon: ShieldCheck, ready: true },
+  { name: "Sign PDF", desc: "Add your signature to a PDF.", icon: ShieldCheck },
   { name: "Redact PDF", desc: "Hide sensitive information in a PDF.", icon: Lock },
   { name: "Edit Metadata", desc: "Edit PDF title and document details.", icon: FileText },
-  { name: "Compare PDF", desc: "Compare two PDF documents.", icon: Files, ready: true },
+  { name: "Compare PDF", desc: "Compare two PDF documents.", icon: Files },
   { name: "Protect PDF", desc: "Secure your PDF documents.", icon: ShieldCheck, target: "protect", active: true },
   { name: "Unlock PDF", desc: "Remove PDF restrictions.", icon: Unlock, target: "unlock", active: true }
 ];
