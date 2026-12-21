@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { PDFDocument, degrees, rgb } from "pdf-lib";
 import JSZip from "jszip";
 import * as pdfjsLib from "pdfjs-dist";
@@ -61,7 +61,11 @@ const tools = [
 function App() {
   const [files, setFiles] = useState([]);
   const [toolSearch, setToolSearch] = useState("");
-  const [selectedTool, setSelectedTool] = useState(null);
+  const [toolPageSlug, setToolPageSlug] = useState(() => window.location.pathname.match(/^\/tools\/([^/]+)\/?$/)?.[1] || "");
+  const [selectedTool, setSelectedTool] = useState(() => {
+    const slug = window.location.pathname.match(/^\/tools\/([^/]+)\/?$/)?.[1];
+    return slug ? tools.find(tool => tool.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === slug) || null : null;
+  });
   const [newToolFile, setNewToolFile] = useState(null);
   const [newToolResult, setNewToolResult] = useState(null);
   const [newToolError, setNewToolError] = useState("");
@@ -1616,30 +1620,50 @@ function App() {
     }
   }
 
-    function openTool(tool) {
-    setMenuOpen(false);
-    if (!tool.active && !tool.ready) return;
-
-    if (tool.active && tool.target) {
-      document.getElementById(tool.target)?.scrollIntoView({
-        behavior: "smooth"
-      });
-    } else {
-      setSelectedTool(tool);
-      setNewToolFile(null);
-      setNewToolResult(null);
-      setNewToolError("");
-      setToolOption("");
-      setToolOption2("");
-      setCompareFile(null);
-
-      setTimeout(() => {
-        document.getElementById("new-tool-workspace")?.scrollIntoView({
-          behavior: "smooth"
-        });
-      }, 100);
-    }
+  function toolSlug(tool) {
+    return tool.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   }
+
+  function openTool(tool) {
+    setMenuOpen(false);
+    const slug = toolSlug(tool);
+    window.history.pushState({}, "", "/tools/" + slug);
+    setToolPageSlug(slug);
+    setSelectedTool(tool);
+    setNewToolFile(null);
+    setNewToolResult(null);
+    setNewToolError("");
+    setToolOption("");
+    setToolOption2("");
+    setCompareFile(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function backToTools() {
+    window.history.pushState({}, "", "/");
+    setToolPageSlug("");
+    setSelectedTool(null);
+    setNewToolFile(null);
+    setNewToolResult(null);
+    setNewToolError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  useEffect(() => {
+    document.title = selectedTool ? `${selectedTool.name} - KivPDF` : "KivPDF - All-in-One PDF Tools";
+    const description = document.querySelector('meta[name="description"]');
+    if (description) description.setAttribute("content", selectedTool ? `${selectedTool.desc} Use KivPDF online.` : "KivPDF - Free and easy online PDF tools. Merge, split, compress and convert PDF files.");
+  }, [selectedTool]);
+
+  useEffect(() => {
+    const syncRoute = () => {
+      const slug = window.location.pathname.match(/^\/tools\/([^/]+)\/?$/)?.[1] || "";
+      setToolPageSlug(slug);
+      setSelectedTool(slug ? tools.find(tool => tool.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === slug) || null : null);
+    };
+    window.addEventListener("popstate", syncRoute);
+    return () => window.removeEventListener("popstate", syncRoute);
+  }, []);
 
   function goToSection(sectionId) {
     setMenuOpen(false);
@@ -1655,16 +1679,16 @@ function App() {
   );
 
   return (
-    <div className="site" lang="en" dir="ltr">
+    <div className={`site${toolPageSlug ? " tool-page-mode" : ""}`} lang="en" dir="ltr">
       <header className="header">
         <a className="logo" href="#">
           <img src="/logo.JPEG" alt="KivPDF" className="logo-image" />
         </a>
 
         <nav>
-          <a href="#tools">All Tools</a>
-          <a href="#features">Features</a>
-          <a href="#about">About</a>
+          <a href="/" onClick={event => { if (toolPageSlug) { event.preventDefault(); backToTools(); } }}>All Tools</a>
+          <a href="/#features" onClick={event => { if (toolPageSlug) { event.preventDefault(); backToTools(); setTimeout(() => goToSection("features"), 50); } }}>Features</a>
+          <a href="/#about" onClick={event => { if (toolPageSlug) { event.preventDefault(); backToTools(); setTimeout(() => goToSection("about"), 50); } }}>About</a>
         </nav>
 
         <a className="header-button" href="#merge">
@@ -1942,6 +1966,14 @@ function App() {
       )}
 
       <main>
+        {toolPageSlug && selectedTool && (
+          <div className="tool-page-toolbar">
+            <button type="button" onClick={backToTools} className="tool-back-link"><ArrowRight size={16} /> All tools</button>
+            <div><span>PDF TOOLS</span><h1>{selectedTool.name}</h1><p>{selectedTool.desc}</p></div>
+            <span className={`tool-page-status ${selectedTool.active || selectedTool.ready ? "is-ready" : ""}`}>{selectedTool.active || selectedTool.ready ? "Available" : "Coming soon"}</span>
+          </div>
+        )}
+        {toolPageSlug && selectedTool && <style>{`.tool-page-mode main > * { display: none !important; } .tool-page-mode main > .tool-page-toolbar { display: flex !important; } ${selectedTool.target === "merge" ? ".tool-page-mode main > .hero { display: block !important; } .tool-page-mode main > .hero > *:not(#merge) { display: none !important; } .tool-page-mode #merge { display: flex !important; }" : selectedTool.target ? `.tool-page-mode main > #${selectedTool.target} { display: flex !important; }` : ".tool-page-mode main > #new-tool-workspace { display: flex !important; }"}`}</style>}
         <section className="hero">
           <div className="eyebrow"><Zap size={15} /> SIMPLE. FAST. SECURE.</div>
           <h1>All your PDF tools.<br /><span>One simple place.</span></h1>
@@ -2575,6 +2607,8 @@ function App() {
               Back to tools
             </button>
 
+            {selectedTool.ready ? (
+              <>
             <div className="upload-icon">
               {React.createElement(selectedTool.icon, { size: 36 })}
             </div>
@@ -2649,6 +2683,14 @@ function App() {
             )}
             <ResultMessage result={newToolResult} error={newToolError}
               onAnother={() => { setNewToolFile(null); setNewToolResult(null); setNewToolError(""); }} />
+              </>
+            ) : (
+              <div className="coming-soon-panel">
+                <div className="upload-icon">{React.createElement(selectedTool.icon, { size: 36 })}</div>
+                <h2>{selectedTool.name}</h2>
+                <p>This tool is being prepared. It will appear here when processing is ready.</p>
+              </div>
+            )}
           </section>
         )}
 

@@ -3,6 +3,7 @@
   "name": "pdf",
   "compatibility_date": "2026-12-19",
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
   }
 }
