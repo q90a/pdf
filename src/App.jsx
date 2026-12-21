@@ -1355,7 +1355,7 @@ function App() {
       let ocrPages = 0;
 
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-        setLoading(\`ocr-\${pageNumber}\`);
+        setLoading("ocr-" + pageNumber);
         const page = await pdf.getPage(pageNumber);
         const textContent = await page.getTextContent();
         const nativeText = textContent.items
@@ -1411,7 +1411,7 @@ function App() {
         }
 
         if (usedOcr) ocrPages++;
-        fullText += \`\n\n--- Page \${pageNumber} ---\n\n\`;
+        fullText += "\n\n--- Page " + pageNumber + " ---\n\n";
         fullText += pageText || "[No text detected]";
         page.cleanup();
       }
@@ -1422,7 +1422,7 @@ function App() {
 
       setOcrResult({
         title: "Text extraction completed!",
-        detail: \`Text extracted from \${pdf.numPages} page(s). OCR fallback was used on \${ocrPages} page(s) where embedded text was missing or appeared damaged.\`,
+        detail: "Text extracted from " + pdf.numPages + " page(s). OCR fallback was used on " + ocrPages + " page(s) where embedded text was missing or appeared damaged.",
         blob: textBlob,
         filename: ocrFile.name.replace(/\.pdf$/i, "-ocr.txt"),
         downloadLabel: "Download recognized text",
