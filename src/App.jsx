@@ -126,6 +126,7 @@ function App() {
   // OCR PDF
   const [ocrFile, setOcrFile] = useState(null);
   const [ocrLanguage, setOcrLanguage] = useState("eng");
+  const [ocrForce, setOcrForce] = useState(false);
   const [ocrResult, setOcrResult] = useState(null);
   const [ocrError, setOcrError] = useState("");
 
@@ -252,6 +253,7 @@ function App() {
       setOcrResult(null);
       setOcrError("");
       setOcrLanguage("eng");
+      setOcrForce(false);
     }
     if (type === "flatten") {
       setFlattenFile(null);
@@ -1381,7 +1383,7 @@ function App() {
 
         // Keep healthy embedded text for speed and fidelity. OCR pages with no text
         // or clear extraction artifacts such as replacement/private-use glyphs.
-        if (nativeText.replace(/\s/g, "").length < 20 || hasSuspiciousText) {
+        if (ocrForce || nativeText.replace(/\s/g, "").length < 20 || hasSuspiciousText) {
           if (!worker) worker = await createWorker(ocrLanguage);
           const viewport = page.getViewport({ scale: 2.5 });
           const canvas = document.createElement("canvas");
@@ -1399,6 +1401,7 @@ function App() {
 
           // Avoid replacing useful native text with an empty/very weak OCR result.
           if (recognizedText && (
+            ocrForce ||
             !nativeText ||
             hasSuspiciousText ||
             recognizedText.replace(/\s/g, "").length > nativeText.replace(/\s/g, "").length * 1.5
@@ -1422,7 +1425,7 @@ function App() {
 
       setOcrResult({
         title: "Text extraction completed!",
-        detail: "Text extracted from " + pdf.numPages + " page(s). OCR fallback was used on " + ocrPages + " page(s) where embedded text was missing or appeared damaged.",
+        detail: "Text extracted from " + pdf.numPages + " page(s). " + (ocrForce ? "Force OCR was enabled; OCR was used on " : "OCR fallback was used on ") + ocrPages + " page(s).",
         blob: textBlob,
         filename: ocrFile.name.replace(/\.pdf$/i, "-ocr.txt"),
         downloadLabel: "Download recognized text",
@@ -2421,6 +2424,18 @@ function App() {
               <option value="ara">Arabic</option>
             </select>
           </div>
+
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 18, textAlign: "left", cursor: "pointer" }}>
+            <input type="checkbox" checked={ocrForce}
+              onChange={event => setOcrForce(event.target.checked)}
+              style={{ marginTop: 3 }} />
+            <span>
+              <strong>Force OCR</strong>
+              <small style={{ display: "block", marginTop: 4, color: "#666", lineHeight: 1.5 }}>
+                Run OCR on every page, even when the PDF already contains selectable text. This may take longer.
+              </small>
+            </span>
+          </label>
 
           {loading.startsWith("ocr-") && (
             <p style={{ marginTop: 15 }}>
