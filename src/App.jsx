@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 
 import "./style.css";
-import "./KivPDF-menu-fixed.css";
+import "./KivPDF-menu-repair.css";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
