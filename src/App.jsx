@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { PDFDocument, degrees } from "pdf-lib";
+import { PDFDocument, degrees, rgb } from "pdf-lib";
 import JSZip from "jszip";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -1549,15 +1549,14 @@ function App() {
           const size = Number(toolOption || 12);
           pages.forEach((page, index) => {
             const { width } = page.getSize();
-            page.drawText(String(index + 1), { x: width / 2 - 5, y: 18, size, color: (await import("pdf-lib")).rgb(0.2,0.2,0.2) });
+            page.drawText(String(index + 1), { x: width / 2 - 5, y: 18, size, color: rgb(0.2,0.2,0.2) });
           });
         } else if (name === "Watermark PDF") {
           const label = toolOption.trim();
           if (!label) throw new Error("Enter watermark text.");
-          const { rgb } = await import("pdf-lib");
           pages.forEach(page => {
             const { width, height } = page.getSize();
-            page.drawText(label, { x: width * 0.15, y: height * 0.48, size: 34, color: rgb(0.75,0.75,0.75), opacity: 0.35, rotate: (await import("pdf-lib")).degrees(-35) });
+            page.drawText(label, { x: width * 0.15, y: height * 0.48, size: 34, color: rgb(0.75,0.75,0.75), opacity: 0.35, rotate: degrees(-35) });
           });
         } else if (name === "Crop PDF") {
           const margin = Math.max(0, Math.min(40, Number(toolOption || 10))) / 100;
