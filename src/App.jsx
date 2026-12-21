@@ -1570,7 +1570,7 @@ function App() {
           const [w,h] = presets[toolOption || "A4"];
           pages.forEach(page => page.setSize(w,h));
         } else if (name === "Remove Pages") {
-          const indexes = parsePageRanges(toolOption, pages.length).sort((a,b) => b-a);
+          const indexes = parsePageRanges(toolOption, pages.length).map(page => page - 1).sort((a,b) => b-a);
           if (!indexes.length) throw new Error("Enter page numbers to remove, e.g. 2,4-5.");
           if (indexes.length >= pages.length) throw new Error("You cannot remove every page.");
           indexes.forEach(index => doc.removePage(index));
