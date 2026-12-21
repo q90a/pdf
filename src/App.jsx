@@ -1650,6 +1650,12 @@ function App() {
   }
 
   useEffect(() => {
+    document.title = selectedTool ? `${selectedTool.name} - KivPDF` : "KivPDF - All-in-One PDF Tools";
+    const description = document.querySelector('meta[name="description"]');
+    if (description) description.setAttribute("content", selectedTool ? `${selectedTool.desc} Use KivPDF online.` : "KivPDF - Free and easy online PDF tools. Merge, split, compress and convert PDF files.");
+  }, [selectedTool]);
+
+  useEffect(() => {
     const syncRoute = () => {
       const slug = window.location.pathname.match(/^\/tools\/([^/]+)\/?$/)?.[1] || "";
       setToolPageSlug(slug);
