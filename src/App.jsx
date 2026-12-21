@@ -1360,19 +1360,41 @@ function App() {
         setLoading("ocr-" + pageNumber);
         const page = await pdf.getPage(pageNumber);
         const textContent = await page.getTextContent();
-        const nativeText = textContent.items
-          .map(item => typeof item.str === "string" ? item.str : "")
+        const textItems = textContent.items.filter(item => typeof item.str === "string");
+        const nativeText = textItems
+          .map(item => item.str)
           .join(" ")
           .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
           .replace(/\s+/g, " ")
           .trim();
+
+        // PDF.js can return readable-looking text even when the first glyph of
+        // multiple lines was dropped. Count lowercase starts after actual line
+        // boundaries; a cluster is a useful corruption signal, not a sole rule.
+        let lineStartCount = 0;
+        let lowercaseLineStartCount = 0;
+        let atLineStart = true;
+        for (const item of textItems) {
+          const value = item.str.trim();
+          if (atLineStart && value) {
+            const firstWord = value.match(/[\p{L}]+/u)?.[0] || "";
+            if (firstWord) {
+              lineStartCount++;
+              if (/^[a-z]/.test(firstWord)) lowercaseLineStartCount++;
+            }
+          }
+          atLineStart = Boolean(item.hasEOL);
+        }
+        const suspiciousLineStarts = lineStartCount >= 5 &&
+          lowercaseLineStartCount >= 3 &&
+          lowercaseLineStartCount / lineStartCount >= 0.4;
 
         const languageChars = ocrLanguage === "ara"
           ? (nativeText.match(/[\u0600-\u06FF]/g) || []).length
           : (nativeText.match(/[A-Za-z]/g) || []).length;
         const meaningfulChars = (nativeText.match(/[\p{L}\p{N}]/gu) || []).length;
         const hasBrokenGlyphs = /[\uFFFD\uE000-\uF8FF\u25A1\u25A0]/u.test(nativeText);
-        const hasSuspiciousText = hasBrokenGlyphs ||
+        const hasSuspiciousText = hasBrokenGlyphs || suspiciousLineStarts ||
           (nativeText.length >= 20 && (
             meaningfulChars / Math.max(nativeText.length, 1) < 0.35 ||
             (languageChars === 0 && meaningfulChars > 0)
