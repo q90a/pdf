@@ -126,6 +126,7 @@ function App() {
   // OCR PDF
   const [ocrFile, setOcrFile] = useState(null);
   const [ocrLanguage, setOcrLanguage] = useState("eng");
+  const [ocrForce, setOcrForce] = useState(false);
   const [ocrResult, setOcrResult] = useState(null);
   const [ocrError, setOcrError] = useState("");
 
@@ -252,6 +253,7 @@ function App() {
       setOcrResult(null);
       setOcrError("");
       setOcrLanguage("eng");
+      setOcrForce(false);
     }
     if (type === "flatten") {
       setFlattenFile(null);
@@ -1355,38 +1357,109 @@ function App() {
       let ocrPages = 0;
 
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-        setLoading(`ocr-${pageNumber}`);
+        setLoading("ocr-" + pageNumber);
         const page = await pdf.getPage(pageNumber);
         const textContent = await page.getTextContent();
-        const nativeText = textContent.items
-          .map(item => typeof item.str === "string" ? item.str : "")
+        const textItems = textContent.items.filter(item => typeof item.str === "string");
+        const nativeText = textItems
+          .map(item => item.str)
           .join(" ")
-          .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, " ")
-          .replace(/\\s+/g, " ")
+          .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
+          .replace(/\s+/g, " ")
           .trim();
 
+        // PDF.js can return readable-looking text even when the first glyph of
+        // multiple lines was dropped. Count lowercase starts after actual line
+        // boundaries; a cluster is a useful corruption signal, not a sole rule.
+        let lineStartCount = 0;
+        let lowercaseLineStartCount = 0;
+        let atLineStart = true;
+        for (const item of textItems) {
+          const value = item.str.trim();
+          if (atLineStart && value) {
+            const firstWord = value.match(/[\p{L}]+/u)?.[0] || "";
+            if (firstWord) {
+              lineStartCount++;
+              if (/^[a-z]/.test(firstWord)) lowercaseLineStartCount++;
+            }
+          }
+          atLineStart = Boolean(item.hasEOL);
+        }
+        const suspiciousLineStarts = lineStartCount >= 5 &&
+          lowercaseLineStartCount >= 3 &&
+          lowercaseLineStartCount / lineStartCount >= 0.4;
+
+        const languageChars = ocrLanguage === "ara"
+          ? (nativeText.match(/[\u0600-\u06FF]/g) || []).length
+          : (nativeText.match(/[A-Za-z]/g) || []).length;
+        const meaningfulChars = (nativeText.match(/[\p{L}\p{N}]/gu) || []).length;
+        const hasBrokenGlyphs = /[\uFFFD\uE000-\uF8FF\u25A1\u25A0]/u.test(nativeText);
+        const hasSuspiciousText = hasBrokenGlyphs || suspiciousLineStarts ||
+          (nativeText.length >= 20 && (
+            meaningfulChars / Math.max(nativeText.length, 1) < 0.35 ||
+            (languageChars === 0 && meaningfulChars > 0)
+          ));
+
         let pageText = nativeText;
-        if (nativeText.replace(/\\s/g, "").length < 20) {
+        let usedOcr = false;
+
+        // Keep healthy embedded text for speed and fidelity. OCR pages with no text
+        // or clear extraction artifacts such as replacement/private-use glyphs.
+        if (ocrForce || nativeText.replace(/\s/g, "").length < 20 || hasSuspiciousText) {
           if (!worker) worker = await createWorker(ocrLanguage);
-          const viewport = page.getViewport({ scale: 2.2 });
+          // Cover pages often mix logos, decorative marks and small title text.
+          // Render only the first page at a higher resolution, while capping the
+          // largest dimension to avoid excessive canvas memory on unusually large PDFs.
+          const baseViewport = page.getViewport({ scale: 1 });
+          const targetScale = pageNumber === 1
+            ? Math.min(3.5, 3500 / Math.max(baseViewport.width, baseViewport.height))
+            : 2.5;
+          const viewport = page.getViewport({ scale: targetScale });
           const canvas = document.createElement("canvas");
-          const context = canvas.getContext("2d");
+          const context = canvas.getContext("2d", { willReadFrequently: pageNumber === 1 });
           if (!context) throw new Error("Your browser could not create an OCR canvas.");
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
           await page.render({ canvasContext: context, viewport }).promise;
+
+          // Apply a gentle contrast lift to the cover only. Avoid hard thresholding,
+          // which can erase thin strokes in small text and logos.
+          if (pageNumber === 1) {
+            const image = context.getImageData(0, 0, canvas.width, canvas.height);
+            const pixels = image.data;
+            for (let i = 0; i < pixels.length; i += 4) {
+              for (let channel = 0; channel < 3; channel++) {
+                pixels[i + channel] = Math.max(0, Math.min(255,
+                  (pixels[i + channel] - 128) * 1.2 + 128
+                ));
+              }
+            }
+            context.putImageData(image, 0, 0);
+          }
+
           const recognition = await worker.recognize(canvas);
-          pageText = (recognition.data.text || "")
-            .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, " ")
-            .replace(/[ \\t]+/g, " ")
-            .replace(/\\n{3,}/g, "\\n\\n")
+          const recognizedText = (recognition.data.text || "")
+            .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
+            .replace(/[ \t]+/g, " ")
+            .replace(/\n{3,}/g, "\n\n")
             .trim();
-          ocrPages++;
+
+          // Avoid replacing useful native text with an empty/very weak OCR result.
+          if (recognizedText && (
+            ocrForce ||
+            !nativeText ||
+            hasSuspiciousText ||
+            recognizedText.replace(/\s/g, "").length > nativeText.replace(/\s/g, "").length * 1.5
+          )) {
+            pageText = recognizedText;
+            usedOcr = true;
+          }
           canvas.width = 0;
           canvas.height = 0;
         }
 
-        fullText += `\\n\\n--- Page ${pageNumber} ---\\n\\n`;
+        if (usedOcr) ocrPages++;
+        fullText += "\n\n--- Page " + pageNumber + " ---\n\n";
         fullText += pageText || "[No text detected]";
         page.cleanup();
       }
@@ -1397,9 +1470,9 @@ function App() {
 
       setOcrResult({
         title: "Text extraction completed!",
-        detail: `Text extracted from ${pdf.numPages} page(s). OCR was used on ${ocrPages} page(s) with little or no embedded text.`,
+        detail: "Text extracted from " + pdf.numPages + " page(s). " + (ocrForce ? "Force OCR was enabled; OCR was used on " : "OCR fallback was used on ") + ocrPages + " page(s).",
         blob: textBlob,
-        filename: ocrFile.name.replace(/\\.pdf$/i, "-ocr.txt"),
+        filename: ocrFile.name.replace(/\.pdf$/i, "-ocr.txt"),
         downloadLabel: "Download recognized text",
         anotherLabel: "Run OCR on another PDF"
       });
@@ -2396,6 +2469,18 @@ function App() {
               <option value="ara">Arabic</option>
             </select>
           </div>
+
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 18, textAlign: "left", cursor: "pointer" }}>
+            <input type="checkbox" checked={ocrForce}
+              onChange={event => setOcrForce(event.target.checked)}
+              style={{ marginTop: 3 }} />
+            <span>
+              <strong>Force OCR</strong>
+              <small style={{ display: "block", marginTop: 4, color: "#666", lineHeight: 1.5 }}>
+                Run OCR on every page, even when the PDF already contains selectable text. This may take longer.
+              </small>
+            </span>
+          </label>
 
           {loading.startsWith("ocr-") && (
             <p style={{ marginTop: 15 }}>
