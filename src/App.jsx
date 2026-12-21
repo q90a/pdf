@@ -67,6 +67,7 @@ function App() {
   const [newToolError, setNewToolError] = useState("");
   const [toolOption, setToolOption] = useState("");
   const [toolOption2, setToolOption2] = useState("");
+  const [compareFile, setCompareFile] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [splitFile, setSplitFile] = useState(null);
@@ -1568,6 +1569,35 @@ function App() {
           const presets = { A4: [595.28,841.89], Letter: [612,792], A5: [419.53,595.28] };
           const [w,h] = presets[toolOption || "A4"];
           pages.forEach(page => page.setSize(w,h));
+        } else if (name === "Remove Pages") {
+          const indexes = parsePageRanges(toolOption, pages.length).sort((a,b) => b-a);
+          if (!indexes.length) throw new Error("Enter page numbers to remove, e.g. 2,4-5.");
+          if (indexes.length >= pages.length) throw new Error("You cannot remove every page.");
+          indexes.forEach(index => doc.removePage(index));
+        } else if (name === "Sign PDF") {
+          const signature = toolOption.trim();
+          if (!signature) throw new Error("Enter the name or signature text first.");
+          pages[0].drawText(signature, { x: 60, y: 45, size: 22, color: rgb(0.08,0.08,0.08) });
+        } else if (name === "Edit PDF") {
+          const text = toolOption.trim();
+          if (!text) throw new Error("Enter the text to add to the first page.");
+          pages[0].drawText(text, { x: 50, y: 50, size: 14, color: rgb(0,0,0), maxWidth: pages[0].getSize().width - 100 });
+        } else if (name === "Redact PDF") {
+          throw new Error("Secure redaction is not available yet. Drawing black boxes is not enough to permanently remove hidden text or data.");
+        } else if (name === "Edit Metadata") {
+          doc.setTitle(toolOption.trim() || newToolFile.name.replace(/\\.pdf$/i, ""));
+          if (toolOption2.trim()) doc.setAuthor(toolOption2.trim());
+        } else if (name === "Compare PDF") {
+          if (!compareFile) throw new Error("Choose a second PDF file to compare.");
+          const other = await PDFDocument.load(await compareFile.arrayBuffer());
+          const otherPages = other.getPages();
+          const sameCount = pages.length === otherPages.length;
+          const sizeMatches = sameCount && pages.every((page, index) => {
+            const a = page.getSize(), b = otherPages[index].getSize();
+            return Math.abs(a.width-b.width) < 1 && Math.abs(a.height-b.height) < 1;
+          });
+          setNewToolResult({ title: "PDF comparison complete", detail: `First file: ${pages.length} pages. Second file: ${otherPages.length} pages. Page counts: ${sameCount ? "match" : "different"}. Page dimensions: ${sizeMatches ? "match" : "different or not comparable"}. This checks structure, not text-level differences.`, filename: "", downloadLabel: "", anotherLabel: "Compare again" });
+          return;
         }
         const output = await doc.save();
         setNewToolResult({ title: name + " completed!", detail: `Processed ${pages.length} page(s).`, blob: new Blob([output], { type: "application/pdf" }), filename: newToolFile.name.replace(/\.pdf$/i, "") + "-" + name.toLowerCase().replaceAll(" ","-") + ".pdf", downloadLabel: "Download PDF", anotherLabel: "Process another PDF" });
@@ -2586,9 +2616,27 @@ function App() {
                 </select>
               </label>
             )}
+            {["Remove Pages","Sign PDF","Edit PDF","Edit Metadata"].includes(selectedTool.name) && (
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+                {selectedTool.name === "Remove Pages" ? "Pages to remove (e.g. 2,4-5)" : selectedTool.name === "Sign PDF" ? "Signature name or text" : selectedTool.name === "Edit PDF" ? "Text to add to first page" : "Document title"}
+                <input value={toolOption} onChange={e => setToolOption(e.target.value)} placeholder={selectedTool.name === "Remove Pages" ? "2,4-5" : "Enter text"} style={{ padding: 12 }} />
+              </label>
+            )}
+            {selectedTool.name === "Edit Metadata" && (
+              <label style={{ display: "grid", gap: 8, marginTop: 12, textAlign: "left" }}>
+                Author (optional)
+                <input value={toolOption2} onChange={e => setToolOption2(e.target.value)} placeholder="Author name" style={{ padding: 12 }} />
+              </label>
+            )}
+            {selectedTool.name === "Compare PDF" && (
+              <label className="upload-button" style={{ marginTop: 18 }}>
+                Choose second PDF
+                <input type="file" accept=".pdf,application/pdf" onChange={e => { setCompareFile(Array.from(e.target.files || []).find(isPdf) || null); e.target.value = ""; }} />
+              </label>
+            )}
             {newToolFile && (
               <button type="button" className="upload-button" onClick={runNewTool}
-                disabled={!!loading} style={{ marginTop: 22, border: 0 }}>
+                disabled={!!loading || (selectedTool.name === "Compare PDF" && !compareFile)} style={{ marginTop: 22, border: 0 }}>
                 {loading === "new-tool" ? "Processing..." : selectedTool.name}
               </button>
             )}
