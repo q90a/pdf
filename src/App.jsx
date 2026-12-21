@@ -1651,7 +1651,7 @@ function App() {
 
   useEffect(() => {
     const syncRoute = () => {
-      const slug = window.location.pathname.match(/^\\/tools\\/([^/]+)\\/?$/)?.[1] || "";
+      const slug = window.location.pathname.match(/^\/tools\/([^/]+)\/?$/)?.[1] || "";
       setToolPageSlug(slug);
       setSelectedTool(slug ? tools.find(tool => tool.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === slug) || null : null);
     };
@@ -2680,7 +2680,7 @@ function App() {
               </>
             ) : (
               <div className="coming-soon-panel">
-                <div className="upload-icon"><React.createElement(selectedTool.icon, { size: 36 }) /></div>
+                <div className="upload-icon">{React.createElement(selectedTool.icon, { size: 36 })}</div>
                 <h2>{selectedTool.name}</h2>
                 <p>This tool is being prepared. It will appear here when processing is ready.</p>
               </div>
