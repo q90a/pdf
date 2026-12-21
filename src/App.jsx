@@ -1407,13 +1407,36 @@ function App() {
         // or clear extraction artifacts such as replacement/private-use glyphs.
         if (ocrForce || nativeText.replace(/\s/g, "").length < 20 || hasSuspiciousText) {
           if (!worker) worker = await createWorker(ocrLanguage);
-          const viewport = page.getViewport({ scale: 2.5 });
+          // Cover pages often mix logos, decorative marks and small title text.
+          // Render only the first page at a higher resolution, while capping the
+          // largest dimension to avoid excessive canvas memory on unusually large PDFs.
+          const baseViewport = page.getViewport({ scale: 1 });
+          const targetScale = pageNumber === 1
+            ? Math.min(3.5, 3500 / Math.max(baseViewport.width, baseViewport.height))
+            : 2.5;
+          const viewport = page.getViewport({ scale: targetScale });
           const canvas = document.createElement("canvas");
-          const context = canvas.getContext("2d");
+          const context = canvas.getContext("2d", { willReadFrequently: pageNumber === 1 });
           if (!context) throw new Error("Your browser could not create an OCR canvas.");
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
           await page.render({ canvasContext: context, viewport }).promise;
+
+          // Apply a gentle contrast lift to the cover only. Avoid hard thresholding,
+          // which can erase thin strokes in small text and logos.
+          if (pageNumber === 1) {
+            const image = context.getImageData(0, 0, canvas.width, canvas.height);
+            const pixels = image.data;
+            for (let i = 0; i < pixels.length; i += 4) {
+              for (let channel = 0; channel < 3; channel++) {
+                pixels[i + channel] = Math.max(0, Math.min(255,
+                  (pixels[i + channel] - 128) * 1.2 + 128
+                ));
+              }
+            }
+            context.putImageData(image, 0, 0);
+          }
+
           const recognition = await worker.recognize(canvas);
           const recognizedText = (recognition.data.text || "")
             .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
