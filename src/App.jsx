@@ -113,7 +113,9 @@ function App() {
 
   // Extract Pages
   const [extractFile, setExtractFile] = useState(null);
-  const [extractRanges, setExtractRanges] = useState("1-3");
+  const [extractRanges, setExtractRanges] = useState("");
+  const [extractPagePreviews, setExtractPagePreviews] = useState([]);
+  const [extractSelectedPages, setExtractSelectedPages] = useState([]);
   const [extractResult, setExtractResult] = useState(null);
   const [extractError, setExtractError] = useState("");
 
@@ -236,7 +238,9 @@ function App() {
     }
     if (type === "extract") {
       setExtractFile(null);
-      setExtractRanges("1-3");
+      setExtractRanges("");
+      setExtractPagePreviews([]);
+      setExtractSelectedPages([]);
       setExtractResult(null);
       setExtractError("");
     }
@@ -1194,13 +1198,64 @@ function App() {
   }
 
   // EXTRACT PAGES
-  function selectExtractFile(selectedFiles) {
+  async function selectExtractFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setExtractFile(file || null);
     setExtractResult(null);
+    setExtractPagePreviews([]);
+    setExtractSelectedPages([]);
+    setExtractRanges("");
     setExtractError(
       !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
     );
+    if (!file) return;
+
+    setLoading("extract-preview");
+    let pdf;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+      const previews = [];
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        const page = await pdf.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 0.34 });
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Could not create page previews.");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        await page.render({ canvasContext: context, viewport }).promise;
+        previews.push({
+          number: pageNumber,
+          thumbnail: canvas.toDataURL("image/jpeg", 0.76)
+        });
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup();
+      }
+      setExtractPagePreviews(previews);
+      setExtractSelectedPages(previews.map(page => page.number));
+      setExtractRanges(previews.map(page => page.number).join(","));
+    } catch (err) {
+      console.error("Extract page preview error:", err);
+      setExtractError("Could not display PDF pages. " + (err.message || "Please try again."));
+    } finally {
+      if (pdf) {
+        try { await pdf.destroy(); } catch {}
+      }
+      setLoading("");
+    }
+  }
+
+  function toggleExtractPage(pageNumber) {
+    setExtractSelectedPages(current => {
+      const next = current.includes(pageNumber)
+        ? current.filter(number => number !== pageNumber)
+        : [...current, pageNumber].sort((a, b) => a - b);
+      setExtractRanges(next.join(","));
+      setExtractResult(null);
+      return next;
+    });
   }
 
   async function extractPagesPDF() {
@@ -2260,20 +2315,57 @@ function App() {
             </p>
           )}
 
-          <div style={{ marginTop: 20, textAlign: "left" }}>
-            <label htmlFor="extractRanges">Pages to extract</label>
-            <input
-              id="extractRanges"
-              value={extractRanges}
-              onChange={event => setExtractRanges(event.target.value)}
-              placeholder="Example: 1,3,5-8"
-              style={{
-                display: "block", width: "100%", padding: 12,
-                marginTop: 8, boxSizing: "border-box"
-              }}
-            />
-            <small>Enter page numbers or ranges separated by commas.</small>
-          </div>
+          {loading === "extract-preview" && (
+            <p role="status" style={{ marginTop: 18 }}>Loading page previews...</p>
+          )}
+
+          {extractPagePreviews.length > 0 && (
+            <div style={{ marginTop: 22, textAlign: "left" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <strong>Select pages to extract</strong>
+                <span style={{ fontSize: 13, color: "#667085" }}>
+                  {extractSelectedPages.length} of {extractPagePreviews.length} selected
+                </span>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))", gap: 12, marginTop: 14 }}>
+                {extractPagePreviews.map(page => {
+                  const selected = extractSelectedPages.includes(page.number);
+                  return (
+                    <button key={page.number} type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleExtractPage(page.number)}
+                      style={{
+                        position: "relative", padding: 8, borderRadius: 10,
+                        border: selected ? "2px solid #2563eb" : "1px solid #d0d5dd",
+                        background: selected ? "#eff6ff" : "#fff",
+                        cursor: "pointer", color: "inherit"
+                      }}>
+                      <img src={page.thumbnail} alt={`PDF page ${page.number}`}
+                        style={{ display: "block", width: "100%", height: 132, objectFit: "contain", background: "#f3f4f6", borderRadius: 5 }} />
+                      <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4, marginTop: 8, fontSize: 13 }}>
+                        <span>Page {page.number}</span>
+                        <span aria-hidden="true">{selected ? "☑" : "☐"}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ marginTop: 16 }}>
+                <label htmlFor="extractRanges">Selected page numbers</label>
+                <input id="extractRanges" value={extractRanges}
+                  onChange={event => {
+                    setExtractRanges(event.target.value);
+                    try {
+                      const parsed = parsePageRanges(event.target.value, extractPagePreviews.length);
+                      setExtractSelectedPages(parsed);
+                    } catch {}
+                  }}
+                  placeholder="Example: 1,3,5-8"
+                  style={{ display: "block", width: "100%", padding: 12, marginTop: 8, boxSizing: "border-box" }} />
+                <small>Tap page thumbnails to select or deselect them, or enter ranges.</small>
+              </div>
+            </div>
+          )}
 
           <button type="button" className="upload-button"
             onClick={extractPagesPDF}
