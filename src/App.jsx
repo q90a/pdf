@@ -63,6 +63,10 @@ function App() {
   const [toolSearch, setToolSearch] = useState("");
   const [selectedTool, setSelectedTool] = useState(null);
   const [newToolFile, setNewToolFile] = useState(null);
+  const [newToolResult, setNewToolResult] = useState(null);
+  const [newToolError, setNewToolError] = useState("");
+  const [toolOption, setToolOption] = useState("");
+  const [toolOption2, setToolOption2] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [splitFile, setSplitFile] = useState(null);
@@ -1507,6 +1511,77 @@ function App() {
       setLoading("");
     }
   }
+  async function runNewTool() {
+    if (loading || !newToolFile || !selectedTool) return;
+    const name = selectedTool.name;
+    setLoading("new-tool");
+    setNewToolError("");
+    setNewToolResult(null);
+    let pdf;
+    try {
+      const bytes = new Uint8Array(await newToolFile.arrayBuffer());
+      if (name === "PDF to PNG") {
+        pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+        const zip = new JSZip();
+        for (let n = 1; n <= pdf.numPages; n++) {
+          const page = await pdf.getPage(n);
+          const viewport = page.getViewport({ scale: 1.8 });
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("Could not create image canvas.");
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          const blob = await new Promise((resolve, reject) => canvas.toBlob(
+            value => value ? resolve(value) : reject(new Error("PNG conversion failed.")), "image/png"
+          ));
+          zip.file(`page-${n}.png`, blob);
+          canvas.width = 0; canvas.height = 0;
+          page.cleanup();
+        }
+        const output = await zip.generateAsync({ type: "blob" });
+        setNewToolResult({ title: "PDF converted to PNG!", detail: `${pdf.numPages} PNG images created.`, blob: output, filename: newToolFile.name.replace(/\.pdf$/i, "") + "-png.zip", downloadLabel: "Download PNG images (ZIP)", anotherLabel: "Convert another PDF" });
+      } else {
+        const doc = await PDFDocument.load(bytes);
+        const pages = doc.getPages();
+        if (!pages.length) throw new Error("This PDF has no pages.");
+        if (name === "Add Page Numbers") {
+          const size = Number(toolOption || 12);
+          pages.forEach((page, index) => {
+            const { width } = page.getSize();
+            page.drawText(String(index + 1), { x: width / 2 - 5, y: 18, size, color: (await import("pdf-lib")).rgb(0.2,0.2,0.2) });
+          });
+        } else if (name === "Watermark PDF") {
+          const label = toolOption.trim();
+          if (!label) throw new Error("Enter watermark text.");
+          const { rgb } = await import("pdf-lib");
+          pages.forEach(page => {
+            const { width, height } = page.getSize();
+            page.drawText(label, { x: width * 0.15, y: height * 0.48, size: 34, color: rgb(0.75,0.75,0.75), opacity: 0.35, rotate: (await import("pdf-lib")).degrees(-35) });
+          });
+        } else if (name === "Crop PDF") {
+          const margin = Math.max(0, Math.min(40, Number(toolOption || 10))) / 100;
+          pages.forEach(page => {
+            const { width, height } = page.getSize();
+            page.setCropBox(width * margin, height * margin, width * (1 - 2 * margin), height * (1 - 2 * margin));
+          });
+        } else if (name === "Resize PDF") {
+          const presets = { A4: [595.28,841.89], Letter: [612,792], A5: [419.53,595.28] };
+          const [w,h] = presets[toolOption || "A4"];
+          pages.forEach(page => page.setSize(w,h));
+        }
+        const output = await doc.save();
+        setNewToolResult({ title: name + " completed!", detail: `Processed ${pages.length} page(s).`, blob: new Blob([output], { type: "application/pdf" }), filename: newToolFile.name.replace(/\.pdf$/i, "") + "-" + name.toLowerCase().replaceAll(" ","-") + ".pdf", downloadLabel: "Download PDF", anotherLabel: "Process another PDF" });
+      }
+    } catch (err) {
+      console.error(name + " error:", err);
+      setNewToolError(err.message || "Could not process this PDF.");
+    } finally {
+      if (pdf) { try { await pdf.destroy(); } catch {} }
+      setLoading("");
+    }
+  }
+
     function openTool(tool) {
     setMenuOpen(false);
 
@@ -1517,6 +1592,10 @@ function App() {
     } else {
       setSelectedTool(tool);
       setNewToolFile(null);
+      setNewToolResult(null);
+      setNewToolError("");
+      setToolOption("");
+      setToolOption2("");
 
       setTimeout(() => {
         document.getElementById("new-tool-workspace")?.scrollIntoView({
@@ -2482,13 +2561,40 @@ function App() {
               </p>
             )}
 
-            <p style={{
-              marginTop: 22, padding: 14,
-              background: "#f5f5f5", borderRadius: 9,
-              color: "#555", fontSize: 14
-            }}>
-              This tool's workspace is ready. Its PDF processing feature is not available yet.
-            </p>
+            {selectedTool.name === "Add Page Numbers" && (
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+                Font size
+                <input type="number" min="8" max="36" value={toolOption || "12"} onChange={e => setToolOption(e.target.value)} style={{ padding: 12 }} />
+              </label>
+            )}
+            {selectedTool.name === "Watermark PDF" && (
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+                Watermark text
+                <input value={toolOption} onChange={e => setToolOption(e.target.value)} placeholder="CONFIDENTIAL" style={{ padding: 12 }} />
+              </label>
+            )}
+            {selectedTool.name === "Crop PDF" && (
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+                Crop margin (%)
+                <input type="number" min="0" max="40" value={toolOption || "10"} onChange={e => setToolOption(e.target.value)} style={{ padding: 12 }} />
+              </label>
+            )}
+            {selectedTool.name === "Resize PDF" && (
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+                Page size
+                <select value={toolOption || "A4"} onChange={e => setToolOption(e.target.value)} style={{ padding: 12 }}>
+                  <option value="A4">A4</option><option value="Letter">Letter</option><option value="A5">A5</option>
+                </select>
+              </label>
+            )}
+            {newToolFile && (
+              <button type="button" className="upload-button" onClick={runNewTool}
+                disabled={!!loading} style={{ marginTop: 22, border: 0 }}>
+                {loading === "new-tool" ? "Processing..." : selectedTool.name}
+              </button>
+            )}
+            <ResultMessage result={newToolResult} error={newToolError}
+              onAnother={() => { setNewToolFile(null); setNewToolResult(null); setNewToolError(""); }} />
           </section>
         )}
 
