@@ -115,6 +115,7 @@ function App() {
   // Extract Pages
   const [extractFile, setExtractFile] = useState(null);
   const [extractRanges, setExtractRanges] = useState("1-3");
+  const [extractTotalPages, setExtractTotalPages] = useState(0);
   const [extractResult, setExtractResult] = useState(null);
   const [extractError, setExtractError] = useState("");
 
@@ -239,6 +240,7 @@ function App() {
     if (type === "extract") {
       setExtractFile(null);
       setExtractRanges("1-3");
+      setExtractTotalPages(0);
       setExtractResult(null);
       setExtractError("");
     }
@@ -1196,13 +1198,33 @@ function App() {
   }
 
   // EXTRACT PAGES
-  function selectExtractFile(selectedFiles) {
+  async function selectExtractFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setExtractFile(file || null);
+    setExtractTotalPages(0);
+    setExtractRanges("");
     setExtractResult(null);
-    setExtractError(
-      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
-    );
+    setExtractError(!file && selectedFiles?.length ? "Please select a valid PDF file." : "");
+    if (!file) return;
+    setLoading("extract-preview");
+    try {
+      const pdf = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()));
+      setExtractTotalPages(pdf.getPageCount());
+      setExtractRanges(pdf.getPageCount() > 0 ? "1" : "");
+      if (!pdf.getPageCount()) setExtractError("This PDF has no pages.");
+    } catch (err) {
+      console.error("Could not read PDF page count:", err);
+      setExtractError("Could not read this PDF. Please try another file.");
+    } finally { setLoading(""); }
+  }
+
+  function toggleExtractPage(pageNumber) {
+    let selected = [];
+    try { if (extractRanges.trim() && extractTotalPages) selected = parsePageRanges(extractRanges, extractTotalPages); } catch {}
+    const next = selected.includes(pageNumber) ? selected.filter(page => page !== pageNumber) : [...selected, pageNumber];
+    setExtractRanges(next.sort((a, b) => a - b).join(","));
+    setExtractResult(null);
+    setExtractError("");
   }
 
   async function extractPagesPDF() {
@@ -2296,25 +2318,31 @@ function App() {
               }} />
           </label>
 
-          {extractFile && (
-            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
-              <FileText size={16} /> {extractFile.name}
-            </p>
+          {extractFile && <p style={{ marginTop: 15, overflowWrap: "anywhere" }}><FileText size={16} /> {extractFile.name}</p>}
+          {loading === "extract-preview" && <p>Reading PDF pages...</p>}
+          {extractTotalPages > 0 && (
+            <div style={{ width: "100%", marginTop: 18, textAlign: "left" }}>
+              <strong>Select pages</strong>
+              <small style={{ display: "block", marginTop: 5, color: "#666" }}>Tap page numbers to select or deselect them. This PDF has {extractTotalPages} pages.</small>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(42px, 1fr))", gap: 8, marginTop: 12, maxHeight: 190, overflowY: "auto", padding: 2 }}>
+                {Array.from({ length: extractTotalPages }, (_, index) => {
+                  const pageNumber = index + 1;
+                  let isSelected = false;
+                  try { isSelected = parsePageRanges(extractRanges, extractTotalPages).includes(pageNumber); } catch {}
+                  return <button key={pageNumber} type="button" onClick={() => toggleExtractPage(pageNumber)} aria-pressed={isSelected} style={{ minHeight: 42, padding: 6, borderRadius: 8, border: isSelected ? "2px solid #2563eb" : "1px solid #d1d5db", background: isSelected ? "#dbeafe" : "#fff", color: isSelected ? "#1d4ed8" : "#222", fontWeight: 700, cursor: "pointer" }}>{pageNumber}</button>;
+                })}
+              </div>
+            </div>
           )}
-
-          <div style={{ marginTop: 20, textAlign: "left" }}>
-            <label htmlFor="extractRanges">Pages to extract</label>
-            <input
-              id="extractRanges"
+          <div style={{ width: "100%", marginTop: 20, textAlign: "left" }}>
+            <label htmlFor="extractRanges">Or enter page numbers / ranges</label>
+            <input id="extractRanges" type="text" inputMode="text" autoComplete="off" autoCapitalize="off" spellCheck={false}
               value={extractRanges}
-              onChange={event => setExtractRanges(event.target.value)}
+              onChange={event => { setExtractRanges(event.target.value); setExtractResult(null); setExtractError(""); }}
               placeholder="Example: 1,3,5-8"
-              style={{
-                display: "block", width: "100%", padding: 12,
-                marginTop: 8, boxSizing: "border-box"
-              }}
+              style={{ display: "block", width: "100%", minHeight: 48, padding: 12, marginTop: 8, boxSizing: "border-box", background: "#fff", border: "1px solid #bbb", borderRadius: 9, color: "#111", fontSize: 16, position: "relative", zIndex: 1, pointerEvents: "auto", WebkitUserSelect: "text", userSelect: "text" }}
             />
-            <small>Enter page numbers or ranges separated by commas.</small>
+            <small>Selected pages: {extractRanges || "none"} · Use commas or ranges, e.g. 1,3,5-8.</small>
           </div>
 
           <button type="button" className="upload-button"
