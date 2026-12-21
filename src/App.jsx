@@ -2018,13 +2018,13 @@ function App() {
                           <button type="button" onClick={() => moveOrganizePageByStep(index, -1)}
                             title="Move page up" aria-label={`Move page ${index + 1} up`}
                             disabled={index === 0}
-                            style={{ padding: 8, cursor: index === 0 ? "not-allowed" : "pointer", opacity: index === 0 ? 0.4 : 1 }}>
+                            style={{ minWidth: 54, minHeight: 48, padding: "8px 12px", fontSize: 25, fontWeight: 800, lineHeight: 1, border: "2px solid #2563eb", borderRadius: 10, background: index === 0 ? "#e5e7eb" : "#dbeafe", color: index === 0 ? "#9ca3af" : "#1d4ed8", cursor: index === 0 ? "not-allowed" : "pointer", opacity: index === 0 ? 0.65 : 1, touchAction: "manipulation" }}>
                             ↑
                           </button>
                           <button type="button" onClick={() => moveOrganizePageByStep(index, 1)}
                             title="Move page down" aria-label={`Move page ${index + 1} down`}
                             disabled={index === organizePages.length - 1}
-                            style={{ padding: 8, cursor: index === organizePages.length - 1 ? "not-allowed" : "pointer", opacity: index === organizePages.length - 1 ? 0.4 : 1 }}>
+                            style={{ minWidth: 54, minHeight: 48, padding: "8px 12px", fontSize: 25, fontWeight: 800, lineHeight: 1, border: "2px solid #2563eb", borderRadius: 10, background: index === organizePages.length - 1 ? "#e5e7eb" : "#dbeafe", color: index === organizePages.length - 1 ? "#9ca3af" : "#1d4ed8", cursor: index === organizePages.length - 1 ? "not-allowed" : "pointer", opacity: index === organizePages.length - 1 ? 0.65 : 1, touchAction: "manipulation" }}>
                             ↓
                           </button>
                           <button type="button" onClick={() => removeOrganizePage(page.id)}
