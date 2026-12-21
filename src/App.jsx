@@ -86,6 +86,7 @@ function App() {
   const [organizeDraggedId, setOrganizeDraggedId] = useState(null);
 
   const [compressFile, setCompressFile] = useState(null);
+  const [compressLevel, setCompressLevel] = useState("recommended");
   const [imageFile, setImageFile] = useState(null);
   const [imageResult, setImageResult] = useState(null);
   const [imageError, setImageError] = useState("");
@@ -201,6 +202,7 @@ function App() {
     }
     if (type === "compress") {
       setCompressFile(null);
+      setCompressLevel("recommended");
       setCompressResult(null);
       setCompressError("");
     }
@@ -469,34 +471,31 @@ function App() {
     setLoading("compress");
     setCompressError("");
     setCompressResult(null);
-    let doc;
+    let qpdf;
+    const inputPath = "/KivPDF-compress-input.pdf";
+    const outputPath = "/KivPDF-compressed.pdf";
 
     try {
       const originalBytes = new Uint8Array(await compressFile.arrayBuffer());
-      const engine = await createQpdfImageStreams({
-        locateFile: name =>
-          name.endsWith(".wasm") ? qpdfImageWasmUrl : name
-      });
+      qpdf = await createModule({ locateFile: () => wasmUrl });
+      qpdf.FS.writeFile(inputPath, originalBytes);
 
-      const loaded = engine.loadPdf(originalBytes);
-      if (!loaded.ok) throw new Error(loaded.error || "Could not load this PDF.");
-
-      doc = loaded.value;
-      const imagesResult = doc.getImages({ recursive: true });
-      if (!imagesResult.ok) {
-        throw new Error(imagesResult.error || "Could not inspect PDF images.");
+      // All presets are lossless: image streams are not downsampled or re-encoded.
+      const levelOptions = {
+        low: ["--recompress-flate", "--compression-level=1", "--object-streams=preserve"],
+        recommended: ["--recompress-flate", "--compression-level=6", "--object-streams=generate"],
+        high: ["--recompress-flate", "--compression-level=9", "--object-streams=generate"]
+      };
+      const exitCode = qpdf.callMain([
+        ...levelOptions[compressLevel],
+        inputPath,
+        outputPath
+      ]);
+      if (exitCode !== 0 && exitCode !== 3) {
+        throw new Error(`QPDF compression failed with exit code ${exitCode}.`);
       }
 
-      const outputResult = doc.writePdf({
-        compressStreams: true,
-        objectStreams: "generate"
-      });
-
-      if (!outputResult.ok) {
-        throw new Error(outputResult.error || "Could not create optimized PDF.");
-      }
-
-      const outputBytes = outputResult.value;
+      const outputBytes = qpdf.FS.readFile(outputPath);
       if (!outputBytes || outputBytes.length < 5) {
         throw new Error("The generated PDF is empty or invalid.");
       }
@@ -509,22 +508,24 @@ function App() {
 
       setCompressResult({
         type: "compress",
-        title: reduced ? "PDF has been optimized!" : "Your PDF is already optimized",
+        title: reduced ? "PDF has been compressed!" : "Your PDF is already optimized",
         detail: reduced
-          ? "Your optimized PDF is ready to download."
-          : "No size reduction was achieved, so there is no smaller file to download.",
-        blob: reduced ? new Blob([outputBytes], { type: "application/pdf" }) : null,
+          ? "Your compressed PDF is ready to download. Embedded images were preserved without re-encoding."
+          : "This setting did not make the file smaller. Try another compression level.",
+        blob: new Blob([outputBytes], { type: "application/pdf" }),
         filename: compressFile.name.replace(/\.pdf$/i, "-compressed.pdf"),
-        downloadLabel: "Download optimized PDF",
+        downloadLabel: "Download compressed PDF",
         anotherLabel: "Compress another PDF",
-        compression: { originalSize, newSize, saved, percentage, reduced }
+        compression: { originalSize, newSize, saved, percentage, reduced, level: compressLevel }
       });
     } catch (err) {
       console.error("PDF compression error:", err);
       setCompressError("Compression error: " + (err.message || "Unknown error"));
     } finally {
-      if (doc) {
-        try { doc.close(); } catch {}
+      if (qpdf) {
+        for (const path of [inputPath, outputPath]) {
+          try { qpdf.FS.unlink(path); } catch {}
+        }
       }
       setLoading("");
     }
@@ -533,6 +534,7 @@ function App() {
   function selectCompressFile(selectedFiles) {
     const file = Array.from(selectedFiles || []).find(isPdf);
     setCompressFile(file || null);
+    setCompressLevel("recommended");
     setCompressResult(null);
     setCompressError(
       !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
@@ -2229,7 +2231,47 @@ function App() {
                 event.target.value = "";
               }} />
           </label>
-          {compressFile && <p style={{ marginTop: 15 }}>{compressFile.name} · {(compressFile.size / (1024 * 1024)).toFixed(2)} MB</p>}
+          {compressFile && (
+            <>
+              <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+                {compressFile.name} · {(compressFile.size / (1024 * 1024)).toFixed(2)} MB
+              </p>
+              <div style={{ width: "100%", marginTop: 18, textAlign: "left" }}>
+                <strong>Choose compression level</strong>
+                <div style={{
+                  display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                  gap: 9, marginTop: 10
+                }}>
+                  {[
+                    { id: "low", name: "Low", detail: "Light · fastest" },
+                    { id: "recommended", name: "Recommended", detail: "Balanced" },
+                    { id: "high", name: "High", detail: "Maximum lossless" }
+                  ].map(level => (
+                    <button key={level.id} type="button"
+                      onClick={() => setCompressLevel(level.id)}
+                      aria-pressed={compressLevel === level.id}
+                      style={{
+                        minWidth: 0, padding: "12px 7px",
+                        border: compressLevel === level.id ? "2px solid #2563eb" : "1px solid #d1d5db",
+                        borderRadius: 9,
+                        background: compressLevel === level.id ? "#eff6ff" : "#fff",
+                        color: "#171717", cursor: "pointer", textAlign: "center"
+                      }}>
+                      <strong style={{ display: "block", fontSize: 13 }}>
+                        {level.name}
+                      </strong>
+                      <small style={{ display: "block", marginTop: 5, fontSize: 10 }}>
+                        {level.detail}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+                <small style={{ display: "block", marginTop: 9, color: "#666" }}>
+                  All levels preserve embedded image data without reducing image quality.
+                </small>
+              </div>
+            </>
+          )}
 
           <button type="button" className="upload-button" onClick={compressPDF}
             disabled={!!loading || !compressFile} style={{ marginTop: 22, border: 0 }}>
