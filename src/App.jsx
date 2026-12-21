@@ -3,6 +3,7 @@ import { PDFDocument, degrees } from "pdf-lib";
 import JSZip from "jszip";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { createWorker } from "tesseract.js";
 
 import createModule from "@soulehshaikh99/qpdf-wasm";
 import wasmUrl from "@soulehshaikh99/qpdf-wasm/dist/qpdf.wasm?url";
@@ -26,12 +27,12 @@ const tools = [
   { name: "Split PDF", desc: "Separate pages into individual files.", icon: Scissors, target: "split", active: true },
   { name: "Organize PDF", desc: "Reorder or remove PDF pages.", icon: Files, target: "organize", active: true },
   { name: "Remove Pages", desc: "Delete unwanted pages from a PDF.", icon: Trash2 },
-  { name: "Extract Pages", desc: "Extract selected pages from a PDF.", icon: FileText },
+  { name: "Extract Pages", desc: "Extract selected pages from a PDF.", icon: FileText, target: "extract", active: true },
   { name: "Rotate PDF", desc: "Rotate PDF pages in seconds.", icon: RotateCw, target: "rotate", active: true },
   { name: "Compress PDF", desc: "Reduce PDF file size easily.", icon: Minimize2, target: "compress", active: true },
-  { name: "Repair PDF", desc: "Try to repair damaged PDF documents.", icon: ShieldCheck },
-  { name: "OCR PDF", desc: "Recognize text inside scanned PDF files.", icon: Search },
-  { name: "Flatten PDF", desc: "Flatten forms and annotations.", icon: FileText },
+  { name: "Repair PDF", desc: "Try to repair damaged PDF documents.", icon: ShieldCheck, target: "repair", active: true },
+  { name: "OCR PDF", desc: "Recognize text inside scanned PDF files.", icon: Search, target: "ocr", active: true },
+  { name: "Flatten PDF", desc: "Convert PDF pages into flattened images.", icon: Layers, target: "flatten", active: true },
   { name: "PDF to PDF/A", desc: "Convert documents to PDF/A format.", icon: FileType },
   { name: "JPG to PDF", desc: "Turn images into PDF files.", icon: FileType, target: "jpg-to-pdf", active: true },
   { name: "Word to PDF", desc: "Convert Word documents into PDF.", icon: FileText },
@@ -100,6 +101,28 @@ function App() {
   const [unlockPassword, setUnlockPassword] = useState("");
   const [unlockResult, setUnlockResult] = useState(null);
   const [unlockError, setUnlockError] = useState("");
+
+  // Extract Pages
+  const [extractFile, setExtractFile] = useState(null);
+  const [extractRanges, setExtractRanges] = useState("1-3");
+  const [extractResult, setExtractResult] = useState(null);
+  const [extractError, setExtractError] = useState("");
+
+  // Repair PDF
+  const [repairFile, setRepairFile] = useState(null);
+  const [repairResult, setRepairResult] = useState(null);
+  const [repairError, setRepairError] = useState("");
+
+  // OCR PDF
+  const [ocrFile, setOcrFile] = useState(null);
+  const [ocrLanguage, setOcrLanguage] = useState("eng");
+  const [ocrResult, setOcrResult] = useState(null);
+  const [ocrError, setOcrError] = useState("");
+
+  // Flatten PDF
+  const [flattenFile, setFlattenFile] = useState(null);
+  const [flattenResult, setFlattenResult] = useState(null);
+  const [flattenError, setFlattenError] = useState("");
 
   const [loading, setLoading] = useState("");
   const [mergeResult, setMergeResult] = useState(null);
@@ -201,6 +224,28 @@ function App() {
       setUnlockPassword("");
       setUnlockResult(null);
       setUnlockError("");
+    }
+    if (type === "extract") {
+      setExtractFile(null);
+      setExtractRanges("1-3");
+      setExtractResult(null);
+      setExtractError("");
+    }
+    if (type === "repair") {
+      setRepairFile(null);
+      setRepairResult(null);
+      setRepairError("");
+    }
+    if (type === "ocr") {
+      setOcrFile(null);
+      setOcrResult(null);
+      setOcrError("");
+      setOcrLanguage("eng");
+    }
+    if (type === "flatten") {
+      setFlattenFile(null);
+      setFlattenResult(null);
+      setFlattenError("");
     }
   }
 
@@ -484,8 +529,7 @@ function App() {
       !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
     );
   }
-
-  function parsePageRanges(value, totalPages) {
+    function parsePageRanges(value, totalPages) {
     const pages = new Set();
     const parts = value.split(",").map(part => part.trim());
 
@@ -1127,6 +1171,319 @@ function App() {
       setLoading("");
     }
   }
+
+  // EXTRACT PAGES
+  function selectExtractFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(isPdf);
+    setExtractFile(file || null);
+    setExtractResult(null);
+    setExtractError(
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
+    );
+  }
+
+  async function extractPagesPDF() {
+    if (loading) return;
+    if (!extractFile) {
+      setExtractError("Please select a PDF file first.");
+      return;
+    }
+
+    setLoading("extract");
+    setExtractError("");
+    setExtractResult(null);
+
+    try {
+      const sourcePdf = await PDFDocument.load(
+        new Uint8Array(await extractFile.arrayBuffer())
+      );
+      const totalPages = sourcePdf.getPageCount();
+      const selectedPages = parsePageRanges(extractRanges, totalPages);
+
+      if (!selectedPages.length) throw new Error("No pages were selected.");
+
+      const outputPdf = await PDFDocument.create();
+      const copiedPages = await outputPdf.copyPages(
+        sourcePdf, selectedPages.map(page => page - 1)
+      );
+      copiedPages.forEach(page => outputPdf.addPage(page));
+
+      const outputBytes = await outputPdf.save();
+      if (!outputBytes || outputBytes.length < 5) {
+        throw new Error("Could not create the extracted PDF.");
+      }
+
+      setExtractResult({
+        title: "Pages extracted successfully!",
+        detail: `${selectedPages.length} page(s) extracted from your PDF.`,
+        blob: new Blob([outputBytes], { type: "application/pdf" }),
+        filename: extractFile.name.replace(/\.pdf$/i, "-extracted.pdf"),
+        downloadLabel: "Download extracted PDF",
+        anotherLabel: "Extract pages from another PDF"
+      });
+    } catch (err) {
+      console.error("Extract pages error:", err);
+      setExtractError("Extraction error: " + (err.message || "Unknown error"));
+    } finally {
+      setLoading("");
+    }
+  }
+
+  // REPAIR PDF
+  function selectRepairFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(isPdf);
+    setRepairFile(file || null);
+    setRepairResult(null);
+    setRepairError(
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
+    );
+  }
+
+  async function repairPDF() {
+    if (loading) return;
+    if (!repairFile) {
+      setRepairError("Please select a PDF file first.");
+      return;
+    }
+
+    setLoading("repair");
+    setRepairError("");
+    setRepairResult(null);
+
+    let qpdf;
+    const inputPath = "/repair-input.pdf";
+    const outputPath = "/repair-output.pdf";
+
+    try {
+      qpdf = await createModule({ locateFile: () => wasmUrl });
+      qpdf.FS.writeFile(
+        inputPath,
+        new Uint8Array(await repairFile.arrayBuffer())
+      );
+
+      const exitCode = qpdf.callMain([
+        "--warning-exit-0",
+        inputPath,
+        outputPath
+      ]);
+
+      if (exitCode !== 0 && exitCode !== 3) {
+        throw new Error("QPDF could not repair this document.");
+      }
+
+      const output = qpdf.FS.readFile(outputPath);
+      if (!output || output.length < 5) {
+        throw new Error("The repaired PDF is empty or invalid.");
+      }
+
+      const header = String.fromCharCode(...Array.from(output.slice(0, 5)));
+      if (header !== "%PDF-") {
+        throw new Error("The output is not a valid PDF file.");
+      }
+
+      setRepairResult({
+        title: "PDF repair attempt completed!",
+        detail: "The PDF was rewritten. Please open it to verify that its pages are readable.",
+        blob: new Blob([new Uint8Array(output)], { type: "application/pdf" }),
+        filename: repairFile.name.replace(/\.pdf$/i, "-repaired.pdf"),
+        downloadLabel: "Download repaired PDF",
+        anotherLabel: "Repair another PDF"
+      });
+    } catch (err) {
+      console.error("PDF repair error:", err);
+      setRepairError("Repair error: " + (err.message || "This PDF could not be repaired."));
+    } finally {
+      if (qpdf) {
+        try { qpdf.FS.unlink(inputPath); } catch {}
+        try { qpdf.FS.unlink(outputPath); } catch {}
+      }
+      setLoading("");
+    }
+  }
+
+  // OCR PDF
+  function selectOcrFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(isPdf);
+    setOcrFile(file || null);
+    setOcrResult(null);
+    setOcrError(
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
+    );
+  }
+
+  async function runOCR() {
+    if (loading) return;
+    if (!ocrFile) {
+      setOcrError("Please select a PDF file first.");
+      return;
+    }
+
+    setLoading("ocr");
+    setOcrError("");
+    setOcrResult(null);
+
+    let pdf;
+    let worker;
+
+    try {
+      const bytes = new Uint8Array(await ocrFile.arrayBuffer());
+      pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+
+      worker = await createWorker(ocrLanguage);
+      let fullText = "";
+
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        setLoading(`ocr-${pageNumber}`);
+        const page = await pdf.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 1.8 });
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+          throw new Error("Your browser could not create an OCR canvas.");
+        }
+
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+
+        await page.render({ canvasContext: context, viewport }).promise;
+
+        const recognition = await worker.recognize(canvas);
+        fullText += `\n\n--- Page ${pageNumber} ---\n\n`;
+        fullText += recognition.data.text || "";
+
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup();
+      }
+
+      const textBlob = new Blob([fullText.trim()], {
+        type: "text/plain;charset=utf-8"
+      });
+
+      setOcrResult({
+        title: "OCR completed successfully!",
+        detail: `Text recognized from ${pdf.numPages} page(s).`,
+        blob: textBlob,
+        filename: ocrFile.name.replace(/\.pdf$/i, "-ocr.txt"),
+        downloadLabel: "Download recognized text",
+        anotherLabel: "Run OCR on another PDF"
+      });
+    } catch (err) {
+      console.error("OCR error:", err);
+      setOcrError("OCR error: " + (err.message || "Could not recognize text in this PDF."));
+    } finally {
+      if (worker) {
+        try { await worker.terminate(); } catch {}
+      }
+      if (pdf) {
+        try { await pdf.destroy(); } catch {}
+      }
+      setLoading("");
+    }
+  }
+
+  // FLATTEN PDF
+  function selectFlattenFile(selectedFiles) {
+    const file = Array.from(selectedFiles || []).find(isPdf);
+    setFlattenFile(file || null);
+    setFlattenResult(null);
+    setFlattenError(
+      !file && selectedFiles?.length ? "Please select a valid PDF file." : ""
+    );
+  }
+
+  async function flattenPDF() {
+    if (loading) return;
+    if (!flattenFile) {
+      setFlattenError("Please select a PDF file first.");
+      return;
+    }
+
+    setLoading("flatten");
+    setFlattenError("");
+    setFlattenResult(null);
+
+    let pdf;
+
+    try {
+      const bytes = new Uint8Array(await flattenFile.arrayBuffer());
+      pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+
+      const outputPdf = await PDFDocument.create();
+
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        setLoading(`flatten-${pageNumber}`);
+
+        const sourcePage = await pdf.getPage(pageNumber);
+        const viewport = sourcePage.getViewport({ scale: 1.5 });
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+          throw new Error("Your browser could not create a page canvas.");
+        }
+
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+
+        await sourcePage.render({
+          canvasContext: context,
+          viewport
+        }).promise;
+
+        const imageBlob = await new Promise((resolve, reject) => {
+          canvas.toBlob(
+            blob => blob
+              ? resolve(blob)
+              : reject(new Error(`Could not flatten page ${pageNumber}.`)),
+            "image/jpeg",
+            0.88
+          );
+        });
+
+        const imageBytes = new Uint8Array(await imageBlob.arrayBuffer());
+        const embeddedImage = await outputPdf.embedJpg(imageBytes);
+
+        const pageWidth = viewport.width / 1.5;
+        const pageHeight = viewport.height / 1.5;
+        const outputPage = outputPdf.addPage([pageWidth, pageHeight]);
+
+        outputPage.drawImage(embeddedImage, {
+          x: 0,
+          y: 0,
+          width: pageWidth,
+          height: pageHeight
+        });
+
+        canvas.width = 0;
+        canvas.height = 0;
+        sourcePage.cleanup();
+      }
+
+      const outputBytes = await outputPdf.save();
+      if (!outputBytes || outputBytes.length < 5) {
+        throw new Error("Could not create the flattened PDF.");
+      }
+
+      setFlattenResult({
+        title: "PDF flattened successfully!",
+        detail: "Pages were converted into images. Text will no longer be selectable, and interactive form fields will not remain editable.",
+        blob: new Blob([outputBytes], { type: "application/pdf" }),
+        filename: flattenFile.name.replace(/\.pdf$/i, "-flattened.pdf"),
+        downloadLabel: "Download flattened PDF",
+        anotherLabel: "Flatten another PDF"
+      });
+    } catch (err) {
+      console.error("PDF flatten error:", err);
+      setFlattenError("Flatten error: " + (err.message || "Could not flatten this PDF."));
+    } finally {
+      if (pdf) {
+        try { await pdf.destroy(); } catch {}
+      }
+      setLoading("");
+    }
+  }
     function openTool(tool) {
     setMenuOpen(false);
 
@@ -1678,6 +2035,189 @@ function App() {
           </button>
           <ResultMessage result={compressResult} error={compressError}
             onAnother={() => tryAnother("compress")} />
+        </section>
+
+        {/* EXTRACT PAGES */}
+        <section className="upload-box" id="extract">
+          <div className="upload-icon"><FileText size={36} /></div>
+          <h2>Extract Pages</h2>
+          <p>Save selected pages from your PDF as a new PDF document.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input type="file" accept=".pdf,application/pdf"
+              onChange={event => {
+                selectExtractFile(event.target.files);
+                event.target.value = "";
+              }} />
+          </label>
+
+          {extractFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {extractFile.name}
+            </p>
+          )}
+
+          <div style={{ marginTop: 20, textAlign: "left" }}>
+            <label htmlFor="extractRanges">Pages to extract</label>
+            <input
+              id="extractRanges"
+              value={extractRanges}
+              onChange={event => setExtractRanges(event.target.value)}
+              placeholder="Example: 1,3,5-8"
+              style={{
+                display: "block", width: "100%", padding: 12,
+                marginTop: 8, boxSizing: "border-box"
+              }}
+            />
+            <small>Enter page numbers or ranges separated by commas.</small>
+          </div>
+
+          <button type="button" className="upload-button"
+            onClick={extractPagesPDF}
+            disabled={!!loading || !extractFile}
+            style={{ marginTop: 22, border: 0 }}>
+            {loading === "extract" ? "Extracting Pages..." : "Extract Pages"}
+          </button>
+
+          <ResultMessage result={extractResult} error={extractError}
+            onAnother={() => tryAnother("extract")} />
+        </section>
+
+        {/* REPAIR PDF */}
+        <section className="upload-box" id="repair">
+          <div className="upload-icon"><ShieldCheck size={36} /></div>
+          <h2>Repair PDF</h2>
+          <p>Try to rewrite a damaged PDF document and recover readable content.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input type="file" accept=".pdf,application/pdf"
+              onChange={event => {
+                selectRepairFile(event.target.files);
+                event.target.value = "";
+              }} />
+          </label>
+
+          {repairFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {repairFile.name}
+            </p>
+          )}
+
+          <button type="button" className="upload-button"
+            onClick={repairPDF}
+            disabled={!!loading || !repairFile}
+            style={{ marginTop: 22, border: 0 }}>
+            {loading === "repair" ? "Repairing PDF..." : "Repair PDF"}
+          </button>
+
+          <ResultMessage result={repairResult} error={repairError}
+            onAnother={() => tryAnother("repair")} />
+        </section>
+
+        {/* OCR PDF */}
+        <section className="upload-box" id="ocr">
+          <div className="upload-icon"><Search size={36} /></div>
+          <h2>OCR PDF</h2>
+          <p>Recognize text in scanned PDF pages and download it as a text file.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input type="file" accept=".pdf,application/pdf"
+              onChange={event => {
+                selectOcrFile(event.target.files);
+                event.target.value = "";
+              }} />
+          </label>
+
+          {ocrFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {ocrFile.name}
+            </p>
+          )}
+
+          <div style={{ marginTop: 20, textAlign: "left" }}>
+            <label htmlFor="ocrLanguage">Recognition language</label>
+            <select
+              id="ocrLanguage"
+              value={ocrLanguage}
+              onChange={event => setOcrLanguage(event.target.value)}
+              style={{
+                display: "block", width: "100%", padding: 12,
+                marginTop: 8, boxSizing: "border-box"
+              }}
+            >
+              <option value="eng">English</option>
+              <option value="ara">Arabic</option>
+            </select>
+          </div>
+
+          {loading.startsWith("ocr-") && (
+            <p style={{ marginTop: 15 }}>
+              Processing page {loading.replace("ocr-", "")}...
+            </p>
+          )}
+
+          <button type="button" className="upload-button"
+            onClick={runOCR}
+            disabled={!!loading || !ocrFile}
+            style={{ marginTop: 22, border: 0 }}>
+            {loading === "ocr" || loading.startsWith("ocr-")
+              ? "Recognizing Text..."
+              : "Start OCR"}
+          </button>
+
+          <ResultMessage result={ocrResult} error={ocrError}
+            onAnother={() => tryAnother("ocr")} />
+        </section>
+
+        {/* FLATTEN PDF */}
+        <section className="upload-box" id="flatten">
+          <div className="upload-icon"><Layers size={36} /></div>
+          <h2>Flatten PDF</h2>
+          <p>Convert PDF pages into images inside a new PDF document.</p>
+
+          <label className="upload-button">
+            Choose a PDF file
+            <input type="file" accept=".pdf,application/pdf"
+              onChange={event => {
+                selectFlattenFile(event.target.files);
+                event.target.value = "";
+              }} />
+          </label>
+
+          {flattenFile && (
+            <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
+              <FileText size={16} /> {flattenFile.name}
+            </p>
+          )}
+
+          {loading.startsWith("flatten-") && (
+            <p style={{ marginTop: 15 }}>
+              Processing page {loading.replace("flatten-", "")}...
+            </p>
+          )}
+
+          <p style={{
+            marginTop: 18, padding: 12, background: "#fff8e6",
+            border: "1px solid #f3dfaa", borderRadius: 8,
+            color: "#765b16", fontSize: 13, textAlign: "left"
+          }}>
+            Note: Flattening converts pages into images. Text will no longer be selectable, and interactive form fields will not remain editable.
+          </p>
+
+          <button type="button" className="upload-button"
+            onClick={flattenPDF}
+            disabled={!!loading || !flattenFile}
+            style={{ marginTop: 22, border: 0 }}>
+            {loading === "flatten" || loading.startsWith("flatten-")
+              ? "Flattening PDF..."
+              : "Flatten PDF"}
+          </button>
+
+          <ResultMessage result={flattenResult} error={flattenError}
+            onAnother={() => tryAnother("flatten")} />
         </section>
 
         {/* PDF TO JPG */}
