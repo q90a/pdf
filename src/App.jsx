@@ -2010,39 +2010,47 @@ function App() {
                             }} />
                         </div>
                         <small style={{ display: "block", margin: "8px 0" }}>Original page {page.id}</small>
-                        <div style={{ display: "flex", justifyContent: "center", gap: 8 }}>
-                          <button type="button" onClick={() => rotateOrganizePage(page.id)}
-                            title="Rotate page" style={{ padding: 8, cursor: "pointer" }}>
-                            <RotateCw size={17} />
-                          </button>
-                          <button type="button" onClick={() => moveOrganizePageByStep(index, -1)}
-                            title="Move page left" aria-label={`Move page ${index + 1} left`}
-                            disabled={index === 0}
-                            style={{ minWidth: 48, minHeight: 48, padding: 8, fontSize: 24, fontWeight: 800, lineHeight: 1, border: "2px solid #2563eb", borderRadius: 10, background: index === 0 ? "#e5e7eb" : "#dbeafe", color: index === 0 ? "#9ca3af" : "#1d4ed8", cursor: index === 0 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
-                            ←
-                          </button>
-                          <button type="button" onClick={() => moveOrganizePageByStep(index, -1)}
-                            title="Move page up" aria-label={`Move page ${index + 1} up`}
-                            disabled={index === 0}
-                            style={{ minWidth: 54, minHeight: 48, padding: "8px 12px", fontSize: 25, fontWeight: 800, lineHeight: 1, border: "2px solid #2563eb", borderRadius: 10, background: index === 0 ? "#e5e7eb" : "#dbeafe", color: index === 0 ? "#9ca3af" : "#1d4ed8", cursor: index === 0 ? "not-allowed" : "pointer", opacity: index === 0 ? 0.65 : 1, touchAction: "manipulation" }}>
-                            ↑
-                          </button>
-                          <button type="button" onClick={() => moveOrganizePageByStep(index, 1)}
-                            title="Move page down" aria-label={`Move page ${index + 1} down`}
-                            disabled={index === organizePages.length - 1}
-                            style={{ minWidth: 54, minHeight: 48, padding: "8px 12px", fontSize: 25, fontWeight: 800, lineHeight: 1, border: "2px solid #2563eb", borderRadius: 10, background: index === organizePages.length - 1 ? "#e5e7eb" : "#dbeafe", color: index === organizePages.length - 1 ? "#9ca3af" : "#1d4ed8", cursor: index === organizePages.length - 1 ? "not-allowed" : "pointer", opacity: index === organizePages.length - 1 ? 0.65 : 1, touchAction: "manipulation" }}>
-                            ↓
-                          </button>
-                          <button type="button" onClick={() => moveOrganizePageByStep(index, 1)}
-                            title="Move page right" aria-label={`Move page ${index + 1} right`}
-                            disabled={index === organizePages.length - 1}
-                            style={{ minWidth: 48, minHeight: 48, padding: 8, fontSize: 24, fontWeight: 800, lineHeight: 1, border: "2px solid #2563eb", borderRadius: 10, background: index === organizePages.length - 1 ? "#e5e7eb" : "#dbeafe", color: index === organizePages.length - 1 ? "#9ca3af" : "#1d4ed8", cursor: index === organizePages.length - 1 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
-                            →
-                          </button>
-                          <button type="button" onClick={() => removeOrganizePage(page.id)}
-                            title="Delete page" style={{ padding: 8, cursor: "pointer" }}>
-                            <Trash2 size={17} />
-                          </button>
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginTop: 8 }}>
+                          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 12 }}>
+                            <button type="button" onClick={() => rotateOrganizePage(page.id)}
+                              title="Rotate page" aria-label={`Rotate page ${page.id}`}
+                              style={{ minWidth: 48, minHeight: 44, padding: 8, cursor: "pointer", borderRadius: 9 }}>
+                              <RotateCw size={19} />
+                            </button>
+                            <button type="button" onClick={() => removeOrganizePage(page.id)}
+                              title="Delete page" aria-label={`Delete page ${page.id}`}
+                              style={{ minWidth: 48, minHeight: 44, padding: 8, cursor: "pointer", borderRadius: 9 }}>
+                              <Trash2 size={19} />
+                            </button>
+                          </div>
+                          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 48px)", gridTemplateRows: "repeat(2, 44px)", gap: 5, justifyContent: "center", alignItems: "center" }}>
+                            <span />
+                            <button type="button" onClick={() => moveOrganizePageByStep(index, -1)}
+                              title="Move page up" aria-label={`Move page ${index + 1} up`}
+                              disabled={index === 0}
+                              style={{ width: 48, height: 44, fontSize: 23, fontWeight: 800, border: "2px solid #2563eb", borderRadius: 9, background: index === 0 ? "#e5e7eb" : "#dbeafe", color: index === 0 ? "#9ca3af" : "#1d4ed8", cursor: index === 0 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
+                              ↑
+                            </button>
+                            <span />
+                            <button type="button" onClick={() => moveOrganizePageByStep(index, -1)}
+                              title="Move page left" aria-label={`Move page ${index + 1} left`}
+                              disabled={index === 0}
+                              style={{ width: 48, height: 44, fontSize: 23, fontWeight: 800, border: "2px solid #2563eb", borderRadius: 9, background: index === 0 ? "#e5e7eb" : "#dbeafe", color: index === 0 ? "#9ca3af" : "#1d4ed8", cursor: index === 0 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
+                              ←
+                            </button>
+                            <button type="button" onClick={() => moveOrganizePageByStep(index, 1)}
+                              title="Move page down" aria-label={`Move page ${index + 1} down`}
+                              disabled={index === organizePages.length - 1}
+                              style={{ width: 48, height: 44, fontSize: 23, fontWeight: 800, border: "2px solid #2563eb", borderRadius: 9, background: index === organizePages.length - 1 ? "#e5e7eb" : "#dbeafe", color: index === organizePages.length - 1 ? "#9ca3af" : "#1d4ed8", cursor: index === organizePages.length - 1 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
+                              ↓
+                            </button>
+                            <button type="button" onClick={() => moveOrganizePageByStep(index, 1)}
+                              title="Move page right" aria-label={`Move page ${index + 1} right`}
+                              disabled={index === organizePages.length - 1}
+                              style={{ width: 48, height: 44, fontSize: 23, fontWeight: 800, border: "2px solid #2563eb", borderRadius: 9, background: index === organizePages.length - 1 ? "#e5e7eb" : "#dbeafe", color: index === organizePages.length - 1 ? "#9ca3af" : "#1d4ed8", cursor: index === organizePages.length - 1 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
+                              →
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
