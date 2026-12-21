@@ -1274,9 +1274,7 @@ function App() {
         new Uint8Array(await extractFile.arrayBuffer())
       );
       const totalPages = sourcePdf.getPageCount();
-      const selectedPages = extractSelectedPages.length
-        ? [...extractSelectedPages].sort((a, b) => a - b)
-        : parsePageRanges(extractRanges, totalPages);
+      const selectedPages = parsePageRanges(extractRanges, totalPages);
 
       if (!selectedPages.length) throw new Error("No pages were selected.");
 
