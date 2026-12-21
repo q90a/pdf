@@ -26,7 +26,7 @@ const tools = [
   { name: "Merge PDF", desc: "Combine multiple PDF files into one.", icon: Files, target: "merge", active: true },
   { name: "Split PDF", desc: "Separate pages into individual files.", icon: Scissors, target: "split", active: true },
   { name: "Organize PDF", desc: "Reorder or remove PDF pages.", icon: Files, target: "organize", active: true },
-  { name: "Remove Pages", desc: "Delete unwanted pages from a PDF.", icon: Trash2 },
+  { name: "Remove Pages", desc: "Delete unwanted pages from a PDF.", icon: Trash2, ready: true },
   { name: "Extract Pages", desc: "Extract selected pages from a PDF.", icon: FileText, target: "extract", active: true },
   { name: "Rotate PDF", desc: "Rotate PDF pages in seconds.", icon: RotateCw, target: "rotate", active: true },
   { name: "Compress PDF", desc: "Reduce PDF file size easily.", icon: Minimize2, target: "compress", active: true },
@@ -40,20 +40,20 @@ const tools = [
   { name: "PowerPoint to PDF", desc: "Convert presentations into PDF.", icon: FileText },
   { name: "HTML to PDF", desc: "Convert web pages and HTML into PDF.", icon: Globe },
   { name: "PDF to JPG", desc: "Convert PDF pages into images.", icon: Image, target: "pdf-to-jpg", active: true },
-  { name: "PDF to PNG", desc: "Convert PDF pages into PNG images.", icon: Image },
+  { name: "PDF to PNG", desc: "Convert PDF pages into PNG images.", icon: Image, ready: true },
   { name: "PDF to Word", desc: "Convert PDF documents into Word.", icon: FileText },
   { name: "PDF to Excel", desc: "Extract PDF tables into Excel.", icon: FileText },
   { name: "PDF to PowerPoint", desc: "Convert PDF pages into slides.", icon: FileText },
   { name: "Extract Images", desc: "Extract images embedded in a PDF.", icon: Image },
-  { name: "Edit PDF", desc: "Edit text and content in PDF files.", icon: FileText },
-  { name: "Add Page Numbers", desc: "Add page numbers to your PDF.", icon: FileText },
-  { name: "Watermark PDF", desc: "Add a watermark to PDF pages.", icon: FileText },
-  { name: "Crop PDF", desc: "Crop PDF page margins.", icon: FileType },
-  { name: "Resize PDF", desc: "Change the size of PDF pages.", icon: FileType },
-  { name: "Sign PDF", desc: "Add your signature to a PDF.", icon: ShieldCheck },
+  { name: "Edit PDF", desc: "Edit text and content in PDF files.", icon: FileText, ready: true },
+  { name: "Add Page Numbers", desc: "Add page numbers to your PDF.", icon: FileText, ready: true },
+  { name: "Watermark PDF", desc: "Add a watermark to PDF pages.", icon: FileText, ready: true },
+  { name: "Crop PDF", desc: "Crop PDF page margins.", icon: FileType, ready: true },
+  { name: "Resize PDF", desc: "Change the size of PDF pages.", icon: FileType, ready: true },
+  { name: "Sign PDF", desc: "Add your signature to a PDF.", icon: ShieldCheck, ready: true },
   { name: "Redact PDF", desc: "Hide sensitive information in a PDF.", icon: Lock },
-  { name: "Edit Metadata", desc: "Edit PDF title and document details.", icon: FileText },
-  { name: "Compare PDF", desc: "Compare two PDF documents.", icon: Files },
+  { name: "Edit Metadata", desc: "Edit PDF title and document details.", icon: FileText, ready: true },
+  { name: "Compare PDF", desc: "Compare two PDF documents.", icon: Files, ready: true },
   { name: "Protect PDF", desc: "Secure your PDF documents.", icon: ShieldCheck, target: "protect", active: true },
   { name: "Unlock PDF", desc: "Remove PDF restrictions.", icon: Unlock, target: "unlock", active: true }
 ];
@@ -1515,6 +1515,11 @@ function App() {
   async function runNewTool() {
     if (loading || !newToolFile || !selectedTool) return;
     const name = selectedTool.name;
+    const implementedTools = ["PDF to PNG", "Add Page Numbers", "Watermark PDF", "Crop PDF", "Resize PDF", "Remove Pages", "Sign PDF", "Edit PDF", "Edit Metadata", "Compare PDF"];
+    if (!implementedTools.includes(name)) {
+      setNewToolError("This tool is not available yet. It has been disabled until its full processing workflow is implemented.");
+      return;
+    }
     setLoading("new-tool");
     setNewToolError("");
     setNewToolResult(null);
@@ -1613,6 +1618,7 @@ function App() {
 
     function openTool(tool) {
     setMenuOpen(false);
+    if (!tool.active && !tool.ready) return;
 
     if (tool.active && tool.target) {
       document.getElementById(tool.target)?.scrollIntoView({
@@ -1625,6 +1631,7 @@ function App() {
       setNewToolError("");
       setToolOption("");
       setToolOption2("");
+      setCompareFile(null);
 
       setTimeout(() => {
         document.getElementById("new-tool-workspace")?.scrollIntoView({
@@ -2682,8 +2689,10 @@ function App() {
                       openTool(tool);
                     }
                   }}
+                  aria-disabled={!tool.active && !tool.ready}
                   style={{
-                    cursor: "pointer",
+                    cursor: tool.active || tool.ready ? "pointer" : "not-allowed",
+                    opacity: !tool.active && !tool.ready ? 0.58 : 1,
                     minWidth: 0,
                     minHeight: 205,
                     height: "100%",
@@ -2706,6 +2715,19 @@ function App() {
                   }}>
                     {tool.name}
                   </h3>
+                  <span style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    borderRadius: 999,
+                    padding: "4px 9px",
+                    marginBottom: 10,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    background: tool.active || tool.ready ? "#eaf7ef" : "#f1f1f1",
+                    color: tool.active || tool.ready ? "#187044" : "#777"
+                  }}>
+                    {tool.active || tool.ready ? "Available" : "Coming soon"}
+                  </span>
 
                   <p style={{
                     width: "100%",
