@@ -74,7 +74,10 @@ function App() {
   const [compareFile, setCompareFile] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] = useState("English");
+  const [selectedLanguage, setSelectedLanguage] = useState(() => {
+    try { return localStorage.getItem("kivpdf-language") || "English"; }
+    catch { return "English"; }
+  });
 
   const languages = [
     ["English", "English"], ["Español", "Spanish"], ["Français", "French"],
@@ -88,6 +91,51 @@ function App() {
     ["ภาษาไทย", "Thai"], ["Türkçe", "Turkish"], ["Українська", "Ukrainian"],
     ["Tiếng Việt", "Vietnamese"], ["Kiswahili", "Swahili"]
   ];
+
+
+  const translations = {
+    "Español": {"All PDF tools":"Todas las herramientas PDF","Choose a tool to get started, or search by name to find the right PDF task.":"Elige una herramienta o busca la tarea PDF que necesitas.","Search PDF tools...":"Buscar herramientas PDF...","Available":"Disponible","Coming soon":"Próximamente","Choose a PDF file":"Elegir un archivo PDF","Choose PDF File":"Elegir archivo PDF","Back to tools":"Volver a las herramientas","Privacy First":"Privacidad ante todo","Lightning Fast":"Muy rápido","Anywhere Access":"Acceso desde cualquier lugar","PDF work made effortless.":"Trabajar con PDF nunca fue tan fácil.","Simple PDF tools for everyone.":"Herramientas PDF sencillas para todos.","WHY KIVPDF?":"¿POR QUÉ KIVPDF?","ADVERTISEMENT":"PUBLICIDAD"},
+    "Français": {"All PDF tools":"Tous les outils PDF","Choose a tool to get started, or search by name to find the right PDF task.":"Choisissez un outil ou recherchez la tâche PDF souhaitée.","Search PDF tools...":"Rechercher des outils PDF...","Available":"Disponible","Coming soon":"Bientôt disponible","Choose a PDF file":"Choisir un fichier PDF","Choose PDF File":"Choisir un fichier PDF","Back to tools":"Retour aux outils","Privacy First":"La confidentialité avant tout","Lightning Fast":"Ultra rapide","Anywhere Access":"Accès partout","PDF work made effortless.":"Le PDF en toute simplicité.","Simple PDF tools for everyone.":"Des outils PDF simples pour tous.","WHY KIVPDF?":"POURQUOI KIVPDF ?","ADVERTISEMENT":"PUBLICITÉ"},
+    "Deutsch": {"All PDF tools":"Alle PDF-Werkzeuge","Choose a tool to get started, or search by name to find the right PDF task.":"Wähle ein Werkzeug oder suche nach deiner PDF-Aufgabe.","Search PDF tools...":"PDF-Werkzeuge suchen...","Available":"Verfügbar","Coming soon":"Demnächst","Choose a PDF file":"PDF-Datei auswählen","Choose PDF File":"PDF-Datei auswählen","Back to tools":"Zurück zu den Werkzeugen","Privacy First":"Datenschutz zuerst","Lightning Fast":"Blitzschnell","Anywhere Access":"Überall verfügbar","PDF work made effortless.":"PDF-Arbeit leicht gemacht.","Simple PDF tools for everyone.":"Einfache PDF-Werkzeuge für alle.","WHY KIVPDF?":"WARUM KIVPDF?","ADVERTISEMENT":"WERBUNG"},
+    "Italiano": {"All PDF tools":"Tutti gli strumenti PDF","Choose a tool to get started, or search by name to find the right PDF task.":"Scegli uno strumento o cerca l'attività PDF che ti serve.","Search PDF tools...":"Cerca strumenti PDF...","Available":"Disponibile","Coming soon":"Prossimamente","Choose a PDF file":"Scegli un file PDF","Choose PDF File":"Scegli file PDF","Back to tools":"Torna agli strumenti","Privacy First":"Privacy al primo posto","Lightning Fast":"Velocissimo","Anywhere Access":"Accesso ovunque","PDF work made effortless.":"Lavorare con i PDF è semplice.","Simple PDF tools for everyone.":"Strumenti PDF semplici per tutti.","WHY KIVPDF?":"PERCHÉ KIVPDF?","ADVERTISEMENT":"PUBBLICITÀ"},
+    "Português": {"All PDF tools":"Todas as ferramentas PDF","Choose a tool to get started, or search by name to find the right PDF task.":"Escolha uma ferramenta ou pesquise a tarefa PDF desejada.","Search PDF tools...":"Pesquisar ferramentas PDF...","Available":"Disponível","Coming soon":"Em breve","Choose a PDF file":"Escolher um arquivo PDF","Choose PDF File":"Escolher arquivo PDF","Back to tools":"Voltar às ferramentas","Privacy First":"Privacidade em primeiro lugar","Lightning Fast":"Muito rápido","Anywhere Access":"Acesso em qualquer lugar","PDF work made effortless.":"Trabalhar com PDF ficou fácil.","Simple PDF tools for everyone.":"Ferramentas PDF simples para todos.","WHY KIVPDF?":"POR QUE KIVPDF?","ADVERTISEMENT":"PUBLICIDADE"},
+    "العربية": {"All PDF tools":"جميع أدوات PDF","Choose a tool to get started, or search by name to find the right PDF task.":"اختر أداة للبدء أو ابحث عن مهمة PDF التي تريد تنفيذها.","Search PDF tools...":"ابحث عن أدوات PDF...","Available":"متاح","Coming soon":"قريباً","Choose a PDF file":"اختر ملف PDF","Choose PDF File":"اختر ملف PDF","Back to tools":"العودة إلى الأدوات","Privacy First":"الخصوصية أولاً","Lightning Fast":"سرعة فائقة","Anywhere Access":"الوصول من أي مكان","PDF work made effortless.":"إنجاز مهام PDF بكل سهولة.","Simple PDF tools for everyone.":"أدوات PDF بسيطة للجميع.","WHY KIVPDF?":"لماذا KIVPDF؟","ADVERTISEMENT":"إعلان","Merge PDF":"دمج PDF","Split PDF":"تقسيم PDF","Compress PDF":"ضغط PDF","Unlock PDF":"فتح قفل PDF","Protect PDF":"حماية PDF","Rotate PDF":"تدوير PDF","JPG to PDF":"تحويل JPG إلى PDF","PDF to JPG":"تحويل PDF إلى JPG","OCR PDF":"التعرف الضوئي على النصوص","Organize PDF":"تنظيم PDF","Extract Pages":"استخراج الصفحات","Flatten PDF":"تسطيح PDF","Your documents deserve secure handling.":"تستحق مستنداتك معالجة آمنة.","Use KivPDF on desktop, tablet, or mobile.":"استخدم KivPDF على الكمبيوتر أو الجهاز اللوحي أو الهاتف.","Choose a tool":"اختر أداة","All":"الكل","Features":"المميزات","Tools":"الأدوات"},
+    "日本語": {"All PDF tools":"すべてのPDFツール","Search PDF tools...":"PDFツールを検索...","Available":"利用可能","Coming soon":"近日公開","Choose a PDF file":"PDFファイルを選択","Back to tools":"ツールに戻る","Privacy First":"プライバシー優先","Lightning Fast":"高速処理","Anywhere Access":"どこからでもアクセス","PDF work made effortless.":"PDF作業をもっと簡単に。","Simple PDF tools for everyone.":"誰でも使えるシンプルなPDFツール。","ADVERTISEMENT":"広告"},
+    "Русский": {"All PDF tools":"Все инструменты PDF","Search PDF tools...":"Поиск инструментов PDF...","Available":"Доступно","Coming soon":"Скоро","Choose a PDF file":"Выбрать PDF-файл","Back to tools":"Назад к инструментам","Privacy First":"Конфиденциальность прежде всего","Lightning Fast":"Очень быстро","Anywhere Access":"Доступ отовсюду","PDF work made effortless.":"Работа с PDF без усилий.","Simple PDF tools for everyone.":"Простые PDF-инструменты для всех.","ADVERTISEMENT":"РЕКЛАМА"},
+    "한국어": {"All PDF tools":"모든 PDF 도구","Search PDF tools...":"PDF 도구 검색...","Available":"사용 가능","Coming soon":"출시 예정","Choose a PDF file":"PDF 파일 선택","Back to tools":"도구로 돌아가기","Privacy First":"개인정보 보호 우선","Lightning Fast":"초고속","Anywhere Access":"어디서나 이용","PDF work made effortless.":"간편한 PDF 작업.","Simple PDF tools for everyone.":"모두를 위한 간편한 PDF 도구.","ADVERTISEMENT":"광고"},
+    "中文 (简体)": {"All PDF tools":"所有 PDF 工具","Search PDF tools...":"搜索 PDF 工具...","Available":"可用","Coming soon":"即将推出","Choose a PDF file":"选择 PDF 文件","Back to tools":"返回工具","Privacy First":"隐私优先","Lightning Fast":"极速处理","Anywhere Access":"随时随地访问","PDF work made effortless.":"轻松处理 PDF。","Simple PDF tools for everyone.":"人人都能使用的简易 PDF 工具。","ADVERTISEMENT":"广告"},
+    "中文 (繁體)": {"All PDF tools":"所有 PDF 工具","Search PDF tools...":"搜尋 PDF 工具...","Available":"可用","Coming soon":"即將推出","Choose a PDF file":"選擇 PDF 檔案","Back to tools":"返回工具","Privacy First":"隱私優先","Lightning Fast":"極速處理","Anywhere Access":"隨時隨地存取","PDF work made effortless.":"輕鬆處理 PDF。","Simple PDF tools for everyone.":"人人都能使用的簡易 PDF 工具。","ADVERTISEMENT":"廣告"}
+  };
+  const activeTranslations = translations[selectedLanguage] || {};
+  useEffect(() => {
+    try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
+    const rtl = selectedLanguage === "العربية";
+    document.documentElement.lang = selectedLanguage === "العربية" ? "ar" : selectedLanguage === "日本語" ? "ja" : selectedLanguage === "Русский" ? "ru" : selectedLanguage.startsWith("中文") ? "zh" : selectedLanguage === "한국어" ? "ko" : selectedLanguage === "Español" ? "es" : selectedLanguage === "Français" ? "fr" : selectedLanguage === "Deutsch" ? "de" : selectedLanguage === "Italiano" ? "it" : selectedLanguage === "Português" ? "pt" : "en";
+    document.documentElement.dir = rtl ? "rtl" : "ltr";
+    const translate = () => {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach(node => {
+        const original = node.__kivOriginal ?? node.nodeValue;
+        if (!node.__kivOriginal) node.__kivOriginal = original;
+        const key = original.trim();
+        if (activeTranslations[key]) {
+          const start = original.match(/^\\s*/)?.[0] || "";
+          const end = original.match(/\\s*$/)?.[0] || "";
+          node.nodeValue = start + activeTranslations[key] + end;
+        } else if (node.__kivOriginal) node.nodeValue = original;
+      });
+      document.querySelectorAll("input[placeholder],textarea[placeholder]").forEach(el => {
+        if (!el.dataset.kivOriginalPlaceholder) el.dataset.kivOriginalPlaceholder = el.placeholder;
+        el.placeholder = activeTranslations[el.dataset.kivOriginalPlaceholder] || el.dataset.kivOriginalPlaceholder;
+      });
+    };
+    translate();
+    const observer = new MutationObserver(translate);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [selectedLanguage]);
 
   const [splitFile, setSplitFile] = useState(null);
   const [splitMode, setSplitMode] = useState("extract");
@@ -1864,7 +1912,7 @@ function App() {
               <div className="language-dropdown-title">Choose your language</div>
               <div className="language-grid">
                 {languages.map(([label, englishName]) => (
-                  <button type="button" key={englishName} className={selectedLanguage === label ? "language-option selected" : "language-option"} onClick={() => { setSelectedLanguage(label); setLanguageOpen(false); }}>
+                  <button type="button" key={englishName} className={selectedLanguage === label ? "language-option selected" : "language-option"} onClick={() => { setSelectedLanguage(label); try { localStorage.setItem("kivpdf-language", label); } catch {} setLanguageOpen(false); }}>
                     <span>{label}</span>{selectedLanguage === label && <CheckCircle2 size={15} />}
                   </button>
                 ))}
