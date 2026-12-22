@@ -1286,3 +1286,65 @@ a:focus-visible {
 @media (max-width: 600px) {
   .hero { background: linear-gradient(180deg, #fff 0%, #f4f4f4 100%); }
 }
+
+
+/* Final monochrome palette: graphite, white and balanced neutral grays */
+.hero {
+  color: #111;
+  background:
+    radial-gradient(ellipse at 14% 8%, rgba(20,20,20,.055), transparent 38%),
+    radial-gradient(ellipse at 88% 22%, rgba(120,120,120,.07), transparent 36%),
+    linear-gradient(135deg, #ffffff 0%, #f5f5f5 48%, #eaeaea 100%);
+}
+.hero .eyebrow {
+  color: #333;
+  border-color: #dedede;
+  background: rgba(255,255,255,.88);
+}
+.hero-eyebrow-dot { background: #171717; box-shadow: 0 0 0 4px rgba(0,0,0,.07); }
+.hero h1 { color: #111; }
+.hero h1 span {
+  color: #666;
+  background: linear-gradient(110deg, #333 0%, #777 52%, #aaa 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.hero p { color: #555; }
+.hero-cta {
+  color: #fff;
+  background: linear-gradient(135deg, #111 0%, #333 100%);
+  box-shadow: 0 12px 26px rgba(0,0,0,.17);
+}
+.hero-cta:hover { color: #fff; background: linear-gradient(135deg, #292929 0%, #484848 100%); }
+.hero-note, .hero-benefits span { color: #666; }
+.hero-note svg, .hero-benefits svg { color: #444; }
+.hero > #merge {
+  border: 1.5px dashed #bcbcbc;
+  background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(247,247,247,.96));
+  box-shadow: 0 22px 58px rgba(0,0,0,.075), 0 2px 8px rgba(0,0,0,.025);
+}
+.hero > #merge:hover {
+  border-color: #777;
+  background: #fff;
+  box-shadow: 0 26px 65px rgba(0,0,0,.11);
+}
+.hero > #merge svg { color: #333; }
+.hero > #merge h2 { color: #171717; }
+.hero > #merge p { color: #666; }
+.hero > #merge label,
+.hero > #merge .upload-button {
+  border-color: #222;
+  background: #171717;
+  color: #fff;
+}
+.hero > #merge label:hover,
+.hero > #merge .upload-button:hover { background: #3a3a3a; }
+.hero::before, .hero::after { border-color: rgba(0,0,0,.075); }
+@media (max-width: 600px) {
+  .hero {
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(0,0,0,.045), transparent 45%),
+      linear-gradient(180deg, #fff 0%, #f0f0f0 100%);
+  }
+}
