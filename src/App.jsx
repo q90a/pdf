@@ -46,7 +46,7 @@ const tools = [
   { name: "PDF to PowerPoint", desc: "Convert PDF pages into slides.", icon: FileText },
   { name: "Extract Images", desc: "Extract images embedded in a PDF.", icon: Image },
   { name: "Edit PDF", desc: "Edit text and content in PDF files.", icon: FileText },
-  { name: "Add Page Numbers", desc: "Add page numbers to your PDF.", icon: FileText },
+  { name: "Add Page Numbers", desc: "Add page numbers to your PDF.", icon: FileText, ready: true },
   { name: "Watermark PDF", desc: "Add a watermark to PDF pages.", icon: FileText, ready: true },
   { name: "Crop PDF", desc: "Crop PDF page margins.", icon: FileType, ready: true },
   { name: "Resize PDF", desc: "Change the size of PDF pages.", icon: FileType, ready: true },
@@ -2823,6 +2823,11 @@ function App() {
 
         {/* TOOLS */}
         <section className="tools-section" id="tools">
+          <div className="tools-heading">
+            <span className="eyebrow">KIVPDF TOOLKIT</span>
+            <h2>All PDF tools</h2>
+            <p>Choose a tool to get started, or search by name to find the right PDF task.</p>
+          </div>
           <div className="tools-search">
             <Search size={19} />
             <input type="text" placeholder="Search PDF tools..."
