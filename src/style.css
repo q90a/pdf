@@ -278,6 +278,12 @@ button:disabled {
   padding: 65px 25px 80px;
 }
 
+.tools-heading {
+  text-align: center;
+  margin: 0 auto 32px;
+  max-width: 680px;
+}
+
 .tools-section h2 {
   margin: 0 0 12px;
   font-size: 34px;
