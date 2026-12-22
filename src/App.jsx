@@ -25,42 +25,42 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 const tools = [
   { name: "Merge PDF", desc: "Combine multiple PDF files into one.", icon: Files, target: "merge", active: true },
   { name: "Split PDF", desc: "Separate pages into individual files.", icon: Scissors, target: "split", active: true },
-  { name: "Organize PDF", desc: "Reorder or remove PDF pages.", icon: Files, target: "organize", active: true },
-  { name: "Remove Pages", desc: "Delete unwanted pages from a PDF.", icon: Trash2, ready: true },
-  { name: "Extract Pages", desc: "Extract selected pages from a PDF.", icon: FileText, target: "extract", active: true },
-  { name: "Rotate PDF", desc: "Rotate PDF pages in seconds.", icon: RotateCw, target: "rotate", active: true },
   { name: "Compress PDF", desc: "Reduce PDF file size easily.", icon: Minimize2, target: "compress", active: true },
-  { name: "Repair PDF", desc: "Try to repair damaged PDF documents.", icon: ShieldCheck, target: "repair", active: true },
-  { name: "OCR PDF", desc: "Recognize text inside scanned PDF files.", icon: Search, target: "ocr", active: true },
-  { name: "Flatten PDF", desc: "Convert PDF pages into flattened images.", icon: Layers, target: "flatten", active: true },
-  { name: "PDF to PDF/A", desc: "Convert documents to PDF/A format.", icon: FileType },
-  { name: "JPG to PDF", desc: "Turn images into PDF files.", icon: FileType, target: "jpg-to-pdf", active: true },
-  { name: "Word to PDF", desc: "Convert Word documents into PDF.", icon: FileText },
-  { name: "Excel to PDF", desc: "Convert Excel spreadsheets into PDF.", icon: FileText },
-  { name: "PowerPoint to PDF", desc: "Convert presentations into PDF.", icon: FileText },
-  { name: "HTML to PDF", desc: "Convert web pages and HTML into PDF.", icon: Globe },
-  { name: "PDF to JPG", desc: "Convert PDF pages into images.", icon: Image, target: "pdf-to-jpg", active: true },
-  { name: "PDF to PNG", desc: "Convert PDF pages into PNG images.", icon: Image, ready: true },
   { name: "PDF to Word", desc: "Convert PDF documents into Word.", icon: FileText },
-  { name: "PDF to Excel", desc: "Extract PDF tables into Excel.", icon: FileText },
   { name: "PDF to PowerPoint", desc: "Convert PDF pages into slides.", icon: FileText },
-  { name: "Extract Images", desc: "Extract images embedded in a PDF.", icon: Image },
+  { name: "PDF to Excel", desc: "Extract PDF tables into Excel.", icon: FileText },
+  { name: "Word to PDF", desc: "Convert Word documents into PDF.", icon: FileText },
+  { name: "PowerPoint to PDF", desc: "Convert presentations into PDF.", icon: FileText },
+  { name: "Excel to PDF", desc: "Convert Excel spreadsheets into PDF.", icon: FileText },
   { name: "Edit PDF", desc: "Edit text and content in PDF files.", icon: FileText },
-  { name: "Add Page Numbers", desc: "Add page numbers to your PDF.", icon: FileText, ready: true },
+  { name: "PDF to JPG", desc: "Convert PDF pages into images.", icon: Image, target: "pdf-to-jpg", active: true },
+  { name: "JPG to PDF", desc: "Turn images into PDF files.", icon: FileType, target: "jpg-to-pdf", active: true },
+  { name: "Sign PDF", desc: "Add your signature to a PDF.", icon: ShieldCheck },
   { name: "Watermark PDF", desc: "Add a watermark to PDF pages.", icon: FileText, ready: true },
+  { name: "Rotate PDF", desc: "Rotate PDF pages in seconds.", icon: RotateCw, target: "rotate", active: true },
+  { name: "HTML to PDF", desc: "Convert web pages and HTML into PDF.", icon: Globe },
+  { name: "Unlock PDF", desc: "Remove PDF restrictions.", icon: Unlock, target: "unlock", active: true }
+  { name: "Protect PDF", desc: "Secure your PDF documents.", icon: ShieldCheck, target: "protect", active: true },
+  { name: "Organize PDF", desc: "Reorder or remove PDF pages.", icon: Files, target: "organize", active: true },
+  { name: "PDF to PDF/A", desc: "Convert documents to PDF/A format.", icon: FileType },
+  { name: "Repair PDF", desc: "Try to repair damaged PDF documents.", icon: ShieldCheck, target: "repair", active: true },
+  { name: "Add Page Numbers", desc: "Add page numbers to your PDF.", icon: FileText, ready: true },
+  { name: "OCR PDF", desc: "Recognize text inside scanned PDF files.", icon: Search, target: "ocr", active: true },
+  { name: "Compare PDF", desc: "Compare two PDF documents.", icon: Files },
+  { name: "Redact PDF", desc: "Hide sensitive information in a PDF.", icon: Lock },
   { name: "Crop PDF", desc: "Crop PDF page margins.", icon: FileType, ready: true },
   { name: "Resize PDF", desc: "Change the size of PDF pages.", icon: FileType, ready: true },
-  { name: "Sign PDF", desc: "Add your signature to a PDF.", icon: ShieldCheck },
-  { name: "Redact PDF", desc: "Hide sensitive information in a PDF.", icon: Lock },
+  { name: "Remove Pages", desc: "Delete unwanted pages from a PDF.", icon: Trash2, ready: true },
+  { name: "Extract Pages", desc: "Extract selected pages from a PDF.", icon: FileText, target: "extract", active: true },
+  { name: "Flatten PDF", desc: "Convert PDF pages into flattened images.", icon: Layers, target: "flatten", active: true },
+  { name: "Extract Images", desc: "Extract images embedded in a PDF.", icon: Image },
   { name: "Edit Metadata", desc: "Edit PDF title and document details.", icon: FileText },
-  { name: "Compare PDF", desc: "Compare two PDF documents.", icon: Files },
-  { name: "Protect PDF", desc: "Secure your PDF documents.", icon: ShieldCheck, target: "protect", active: true },
-  { name: "Unlock PDF", desc: "Remove PDF restrictions.", icon: Unlock, target: "unlock", active: true }
 ];
 
 function App() {
   const [files, setFiles] = useState([]);
   const [toolSearch, setToolSearch] = useState("");
+  const [activeCategory, setActiveCategory] = useState("All");
   const [toolPageSlug, setToolPageSlug] = useState(() => window.location.pathname.match(/^\/tools\/([^/]+)\/?$/)?.[1] || "");
   const [selectedTool, setSelectedTool] = useState(() => {
     const slug = window.location.pathname.match(/^\/tools\/([^/]+)\/?$/)?.[1];
@@ -1811,10 +1811,19 @@ function App() {
     });
   }
 
+  const toolCategories = ["All", "Workflows", "Organize PDF", "Optimize PDF", "Convert PDF", "Edit PDF", "PDF Security", "PDF Intelligence"];
+  const getToolCategory = (name) => {
+    if (["Merge PDF", "Split PDF"].includes(name)) return "Workflows";
+    if (["Organize PDF", "Remove Pages", "Extract Pages", "Add Page Numbers", "Compare PDF", "Crop PDF", "Resize PDF"].includes(name)) return "Organize PDF";
+    if (["Compress PDF", "Repair PDF", "OCR PDF", "Flatten PDF"].includes(name)) return "Optimize PDF";
+    if (["PDF to Word", "PDF to PowerPoint", "PDF to Excel", "Word to PDF", "PowerPoint to PDF", "Excel to PDF", "PDF to JPG", "JPG to PDF", "HTML to PDF", "PDF to PDF/A"].includes(name)) return "Convert PDF";
+    if (["Edit PDF", "Sign PDF", "Watermark PDF", "Redact PDF", "Extract Images", "Edit Metadata"].includes(name)) return "Edit PDF";
+    if (["Unlock PDF", "Protect PDF"].includes(name)) return "PDF Security";
+    return "PDF Intelligence";
+  };
   const filteredTools = tools.filter(tool =>
-    `${tool.name} ${tool.desc}`
-      .toLowerCase()
-      .includes(toolSearch.toLowerCase())
+    (activeCategory === "All" || getToolCategory(tool.name) === activeCategory) &&
+    (tool.name + " " + tool.desc).toLowerCase().includes(toolSearch.toLowerCase())
   );
 
   return (
@@ -2115,8 +2124,8 @@ function App() {
         {toolPageSlug && selectedTool && <style>{`.tool-page-mode main > * { display: none !important; } .tool-page-mode main > .tool-page-toolbar { display: flex !important; } ${selectedTool.target === "merge" ? ".tool-page-mode main > .hero { display: block !important; } .tool-page-mode main > .hero > *:not(#merge) { display: none !important; } .tool-page-mode #merge { display: flex !important; }" : selectedTool.target ? `.tool-page-mode main > #${selectedTool.target} { display: flex !important; }` : ".tool-page-mode main > #new-tool-workspace { display: flex !important; }"}`}</style>}
         <section className="hero">
           <div className="eyebrow"><Zap size={15} /> SIMPLE. FAST. SECURE.</div>
-          <h1>All your PDF tools.<br /><span>One simple place.</span></h1>
-          <p>Everything you need to work with PDF files. Free, easy to use, and secure.</p>
+          <h1>Every tool you need to work with PDFs in one place</h1>
+          <p>Every tool you need to use PDFs, at your fingertips. All are free and easy to use. Merge, split, compress, convert, rotate, unlock and watermark PDFs with just a few clicks.</p>
 
           <div className="upload-box" id="merge">
             <div className="upload-icon"><UploadCloud size={36} /></div>
@@ -2891,6 +2900,14 @@ function App() {
             <span className="eyebrow">KIVPDF TOOLKIT</span>
             <h2>All PDF tools</h2>
             <p>Choose a tool to get started, or search by name to find the right PDF task.</p>
+          </div>
+          <div className="categories" role="group" aria-label="Filter PDF tools">
+            {toolCategories.map(category => (
+              <button type="button" key={category} className={activeCategory === category ? "active" : ""}
+                aria-pressed={activeCategory === category} onClick={() => setActiveCategory(category)}>
+                {category}
+              </button>
+            ))}
           </div>
           <div className="tools-search">
             <Search size={19} />
