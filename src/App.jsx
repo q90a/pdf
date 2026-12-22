@@ -152,6 +152,38 @@ function App() {
     "Tiếng Việt":["Chọn tệp PDF","Chọn tệp PDF","Quay lại công cụ","Tìm công cụ PDF...","Có sẵn","Sắp ra mắt","Xóa","Đang xử lý...","Tải xuống","Chuyển đổi sang PDF","Đang chuyển đổi hình ảnh...","Xoay PDF","Bảo vệ PDF","Mở khóa PDF","Mật khẩu","Xác nhận mật khẩu","Mật khẩu PDF","Đã xảy ra lỗi","Đã lưu","Trước","Sau","Các tệp đã tách của bạn","Không tìm thấy công cụ. Hãy thử tìm kiếm khác.","Dễ sử dụng","Công cụ miễn phí","Không cần thiết lập phức tạp","Tệp của bạn được xử lý ngay trong trình duyệt"],
     "Kiswahili":["Chagua faili ya PDF","Chagua Faili ya PDF","Rudi kwenye zana","Tafuta zana za PDF...","Inapatikana","Inakuja hivi karibuni","Futa","Inachakata...","Pakua","Badilisha kuwa PDF","Inabadilisha picha...","Zungusha PDF","Linda PDF","Fungua PDF","Nenosiri","Thibitisha nenosiri","Nenosiri la PDF","Hitilafu imetokea","Imehifadhiwa","Kabla","Baada","Faili zako zilizogawanywa","Hakuna zana zilizopatikana. Jaribu utafutaji mwingine.","Rahisi kutumia","Zana za bure","Hakuna usanidi mgumu","Faili zako huchakatwa kwenye kivinjari"]
   };
+  const extraCommonTranslationKeys = ["Secure Processing","Fast & Easy","Works Everywhere"];
+  const extraCommonTranslationsByLanguage = {
+    "Español":["Procesamiento seguro","Rápido y fácil","Funciona en todas partes"],
+    "Français":["Traitement sécurisé","Rapide et facile","Fonctionne partout"],
+    "Deutsch":["Sichere Verarbeitung","Schnell und einfach","Funktioniert überall"],
+    "Italiano":["Elaborazione sicura","Veloce e facile","Funziona ovunque"],
+    "Português":["Processamento seguro","Rápido e fácil","Funciona em qualquer lugar"],
+    "العربية":["معالجة آمنة","سريع وسهل","يعمل في كل مكان"],
+    "日本語":["安全な処理","高速で簡単","どこでも使えます"],
+    "Русский":["Безопасная обработка","Быстро и просто","Работает везде"],
+    "한국어":["안전한 처리","빠르고 간편함","어디서나 사용 가능"],
+    "中文 (简体)":["安全处理","快速简便","随处可用"],
+    "中文 (繁體)":["安全處理","快速簡便","隨處可用"],
+    "Български":["Сигурна обработка","Бързо и лесно","Работи навсякъде"],
+    "Català":["Processament segur","Ràpid i fàcil","Funciona a tot arreu"],
+    "Nederlands":["Veilige verwerking","Snel en eenvoudig","Werkt overal"],
+    "Ελληνικά":["Ασφαλής επεξεργασία","Γρήγορα και εύκολα","Λειτουργεί παντού"],
+    "हिन्दी":["सुरक्षित प्रोसेसिंग","तेज़ और आसान","हर जगह काम करता है"],
+    "Bahasa Indonesia":["Pemrosesan Aman","Cepat & Mudah","Berfungsi di Mana Saja"],
+    "Bahasa Melayu":["Pemprosesan Selamat","Pantas & Mudah","Berfungsi di Mana-mana"],
+    "Polski":["Bezpieczne przetwarzanie","Szybko i łatwo","Działa wszędzie"],
+    "Svenska":["Säker bearbetning","Snabbt och enkelt","Fungerar överallt"],
+    "ภาษาไทย":["ประมวลผลอย่างปลอดภัย","รวดเร็วและง่ายดาย","ใช้งานได้ทุกที่"],
+    "Türkçe":["Güvenli İşleme","Hızlı ve Kolay","Her Yerde Çalışır"],
+    "Українська":["Безпечна обробка","Швидко та просто","Працює всюди"],
+    "Tiếng Việt":["Xử lý an toàn","Nhanh chóng và dễ dàng","Hoạt động ở mọi nơi"],
+    "Kiswahili":["Uchakataji Salama","Haraka na Rahisi","Hufanya Kazi Kila Mahali"]
+  };
+  Object.entries(extraCommonTranslationsByLanguage).forEach(([language, entries]) => {
+    const dictionary = translations[language] || (translations[language] = {});
+    extraCommonTranslationKeys.forEach((key, index) => { dictionary[key] = entries[index]; });
+  });
   Object.entries(commonTranslationsByLanguage).forEach(([language, entries]) => {
     const dictionary = translations[language] || (translations[language] = {});
     commonTranslationKeys.forEach((key, index) => { dictionary[key] = entries[index]; });
