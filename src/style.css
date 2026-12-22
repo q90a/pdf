@@ -1236,3 +1236,53 @@ a:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .hero > #merge { transition: none; }
 }
+
+
+/* KivPDF monochrome hero — preserve the site's black, white and light-gray identity */
+.hero {
+  color: #111;
+  background:
+    radial-gradient(ellipse at 8% 10%, rgba(0,0,0,.045), transparent 34%),
+    radial-gradient(ellipse at 92% 18%, rgba(0,0,0,.035), transparent 32%),
+    linear-gradient(145deg, #fff 0%, #f7f7f7 58%, #f1f1f1 100%);
+}
+.hero::before,
+.hero::after { border-color: rgba(0,0,0,.08); }
+.hero .eyebrow {
+  color: #222;
+  border-color: #dedede;
+  background: rgba(255,255,255,.9);
+}
+.hero-eyebrow-dot {
+  background: #111;
+  box-shadow: 0 0 0 4px rgba(0,0,0,.08);
+}
+.hero h1 { color: #101010; }
+.hero h1 span {
+  color: #666;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+.hero p { color: #555; }
+.hero-cta {
+  color: #fff;
+  background: #111;
+  box-shadow: 0 12px 28px rgba(0,0,0,.16);
+}
+.hero-cta:hover { color: #fff; background: #333; }
+.hero-note { color: #666; }
+.hero-note svg { color: #444; }
+.hero-benefits span { color: #666; }
+.hero-benefits svg { color: #333; }
+.hero > #merge {
+  border-color: #bdbdbd;
+  background: rgba(255,255,255,.94);
+  box-shadow: 0 22px 60px rgba(0,0,0,.07), 0 2px 8px rgba(0,0,0,.025);
+}
+.hero > #merge:hover {
+  border-color: #777;
+  box-shadow: 0 26px 65px rgba(0,0,0,.11);
+}
+@media (max-width: 600px) {
+  .hero { background: linear-gradient(180deg, #fff 0%, #f4f4f4 100%); }
+}
