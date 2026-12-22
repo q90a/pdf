@@ -167,38 +167,59 @@ function App() {
   const activeTranslations = translations[selectedLanguage] || {};
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
+    const localeByLanguage = {
+      "English":"en","Español":"es","Français":"fr","Deutsch":"de","Italiano":"it",
+      "Português":"pt","日本語":"ja","Русский":"ru","한국어":"ko",
+      "中文 (简体)":"zh-CN","中文 (繁體)":"zh-TW","العربية":"ar",
+      "Български":"bg","Català":"ca","Nederlands":"nl","Ελληνικά":"el",
+      "हिन्दी":"hi","Bahasa Indonesia":"id","Bahasa Melayu":"ms","Polski":"pl",
+      "Svenska":"sv","ภาษาไทย":"th","Türkçe":"tr","Українська":"uk",
+      "Tiếng Việt":"vi","Kiswahili":"sw"
+    };
     const rtl = selectedLanguage === "العربية";
-    document.documentElement.lang = selectedLanguage === "العربية" ? "ar" : selectedLanguage === "日本語" ? "ja" : selectedLanguage === "Русский" ? "ru" : selectedLanguage.startsWith("中文") ? "zh" : selectedLanguage === "한국어" ? "ko" : selectedLanguage === "Español" ? "es" : selectedLanguage === "Français" ? "fr" : selectedLanguage === "Deutsch" ? "de" : selectedLanguage === "Italiano" ? "it" : selectedLanguage === "Português" ? "pt" : "en";
+    document.documentElement.lang = localeByLanguage[selectedLanguage] || "en";
     document.documentElement.dir = rtl ? "rtl" : "ltr";
+    document.documentElement.dataset.kivpdfLanguage = selectedLanguage;
+
     const translate = () => {
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       const nodes = [];
       while (walker.nextNode()) nodes.push(walker.currentNode);
       nodes.forEach(node => {
-        const original = node.__kivOriginal ?? node.nodeValue;
-        if (node.__kivOriginal == null) node.__kivOriginal = original;
+        const current = node.nodeValue || "";
+        if (node.__kivLastValue !== undefined && current !== node.__kivLastValue && current !== node.__kivOriginal) {
+          node.__kivOriginal = current;
+        }
+        if (node.__kivOriginal == null) node.__kivOriginal = current;
+        const original = node.__kivOriginal;
         const key = original.trim();
         const translated = activeTranslations[key];
         const start = original.match(/^\\s*/)?.[0] || "";
         const end = original.match(/\\s*$/)?.[0] || "";
         const nextValue = translated ? start + translated + end : original;
-        if (node.nodeValue !== nextValue) node.nodeValue = nextValue;
+        if (current !== nextValue) node.nodeValue = nextValue;
+        node.__kivLastValue = nextValue;
       });
       document.querySelectorAll("[placeholder],[title],[aria-label],[alt]").forEach(el => {
         ["placeholder", "title", "aria-label", "alt"].forEach(attr => {
           if (!el.hasAttribute(attr)) return;
           const dataKey = "kivOriginal" + attr.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase()).replace(/-/g, "");
-          if (el.dataset[dataKey] == null) el.dataset[dataKey] = el.getAttribute(attr);
+          const lastKey = dataKey + "Last";
+          const current = el.getAttribute(attr);
+          if (el.dataset[lastKey] !== undefined && current !== el.dataset[lastKey] && current !== el.dataset[dataKey]) {
+            el.dataset[dataKey] = current;
+          }
+          if (el.dataset[dataKey] == null) el.dataset[dataKey] = current;
           const original = el.dataset[dataKey];
-          const translated = activeTranslations[original];
-          const nextValue = translated || original;
-          if (el.getAttribute(attr) !== nextValue) el.setAttribute(attr, nextValue);
+          const nextValue = activeTranslations[original] || original;
+          if (current !== nextValue) el.setAttribute(attr, nextValue);
+          el.dataset[lastKey] = nextValue;
         });
       });
     };
     translate();
     const observer = new MutationObserver(translate);
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "aria-label", "alt"] });
     return () => observer.disconnect();
   }, [selectedLanguage]);
 
