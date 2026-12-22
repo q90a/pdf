@@ -2123,9 +2123,20 @@ function App() {
         )}
         {toolPageSlug && selectedTool && <style>{`.tool-page-mode main > * { display: none !important; } .tool-page-mode main > .tool-page-toolbar { display: flex !important; } ${selectedTool.target === "merge" ? ".tool-page-mode main > .hero { display: block !important; } .tool-page-mode main > .hero > *:not(#merge) { display: none !important; } .tool-page-mode #merge { display: flex !important; }" : selectedTool.target ? `.tool-page-mode main > #${selectedTool.target} { display: flex !important; }` : ".tool-page-mode main > #new-tool-workspace { display: flex !important; }"}`}</style>}
         <section className="hero">
-          <div className="eyebrow"><Zap size={15} /> SIMPLE. FAST. SECURE.</div>
-          <h1>Every tool you need to work with PDFs in one place</h1>
-          <p>Every tool you need to use PDFs, at your fingertips. All are free and easy to use. Merge, split, compress, convert, rotate, unlock and watermark PDFs with just a few clicks.</p>
+          <div className="hero-copy">
+            <div className="eyebrow"><span className="hero-eyebrow-dot" /> SIMPLE. FAST. SECURE.</div>
+            <h1>All your PDF tools.<br /><span>One simple place.</span></h1>
+            <p>Everything you need to edit, convert, merge, compress and protect your PDF files — effortlessly and for free.</p>
+            <div className="hero-actions">
+              <a className="hero-cta" href="#tools">Explore PDF Tools <ArrowRight size={17} /></a>
+              <span className="hero-note"><ShieldCheck size={17} /> Simple. Secure. Free.</span>
+            </div>
+            <div className="hero-benefits" aria-label="KivPDF benefits">
+              <span><CheckCircle2 size={15} /> Easy to use</span>
+              <span><CheckCircle2 size={15} /> Free tools</span>
+              <span><CheckCircle2 size={15} /> No complicated setup</span>
+            </div>
+          </div>
 
           <div className="upload-box" id="merge">
             <div className="upload-icon"><UploadCloud size={36} /></div>
