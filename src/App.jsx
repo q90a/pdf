@@ -184,6 +184,38 @@ function App() {
     const dictionary = translations[language] || (translations[language] = {});
     extraCommonTranslationKeys.forEach((key, index) => { dictionary[key] = entries[index]; });
   });
+  const homepageTranslationKeys = ["SIMPLE. FAST. SECURE.","All your PDF tools.","One simple place.","Explore PDF Tools","Simple. Secure. Free.","All tools","PDF TOOLS","Choose a tool"];
+  const homepageTranslationsByLanguage = {
+    "Español":["SIMPLE. RÁPIDO. SEGURO.","Todas tus herramientas PDF.","Un solo lugar.","Explorar herramientas PDF","Simple. Seguro. Gratis.","Todas las herramientas","HERRAMIENTAS PDF","Elige una herramienta"],
+    "Français":["SIMPLE. RAPIDE. SÉCURISÉ.","Tous vos outils PDF.","Un seul endroit.","Explorer les outils PDF","Simple. Sécurisé. Gratuit.","Tous les outils","OUTILS PDF","Choisir un outil"],
+    "Deutsch":["EINFACH. SCHNELL. SICHER.","Alle PDF-Werkzeuge.","Ein einfacher Ort.","PDF-Werkzeuge entdecken","Einfach. Sicher. Kostenlos.","Alle Werkzeuge","PDF-WERKZEUGE","Werkzeug auswählen"],
+    "Italiano":["SEMPLICE. VELOCE. SICURO.","Tutti i tuoi strumenti PDF.","Un unico posto.","Esplora gli strumenti PDF","Semplice. Sicuro. Gratis.","Tutti gli strumenti","STRUMENTI PDF","Scegli uno strumento"],
+    "Português":["SIMPLES. RÁPIDO. SEGURO.","Todas as suas ferramentas PDF.","Um só lugar.","Explorar ferramentas PDF","Simples. Seguro. Grátis.","Todas as ferramentas","FERRAMENTAS PDF","Escolha uma ferramenta"],
+    "العربية":["بسيط. سريع. آمن.","كل أدوات PDF التي تحتاجها.","مكان واحد بسيط.","استكشف أدوات PDF","بسيط. آمن. مجاني.","كل الأدوات","أدوات PDF","اختر أداة"],
+    "日本語":["シンプル。高速。安全。","PDFツールがすべてここに。","ひとつの場所で。","PDFツールを見る","シンプル。安全。無料。","すべてのツール","PDFツール","ツールを選択"],
+    "Русский":["ПРОСТО. БЫСТРО. БЕЗОПАСНО.","Все ваши инструменты PDF.","В одном месте.","Все инструменты PDF","Просто. Безопасно. Бесплатно.","Все инструменты","ИНСТРУМЕНТЫ PDF","Выберите инструмент"],
+    "한국어":["간편하게. 빠르게. 안전하게.","모든 PDF 도구를 한곳에서.","하나의 간단한 공간.","PDF 도구 둘러보기","간편하게. 안전하게. 무료로.","모든 도구","PDF 도구","도구 선택"],
+    "中文 (简体)":["简单。快速。安全。","您需要的所有 PDF 工具。","一个简单的地方。","探索 PDF 工具","简单。安全。免费。","所有工具","PDF 工具","选择工具"],
+    "中文 (繁體)":["簡單。快速。安全。","您需要的所有 PDF 工具。","一個簡單的地方。","探索 PDF 工具","簡單。安全。免費。","所有工具","PDF 工具","選擇工具"],
+    "Български":["ЛЕСНО. БЪРЗО. СИГУРНО.","Всички ваши PDF инструменти.","Всичко на едно място.","Разгледайте PDF инструментите","Лесно. Сигурно. Безплатно.","Всички инструменти","PDF ИНСТРУМЕНТИ","Изберете инструмент"],
+    "Català":["SENZILL. RÀPID. SEGUR.","Totes les eines PDF que necessites.","Un sol lloc.","Explora les eines PDF","Fàcil. Segur. Gratuït.","Totes les eines","EINES PDF","Tria una eina"],
+    "Nederlands":["EENVOUDIG. SNEL. VEILIG.","Al je PDF-tools.","Eén eenvoudige plek.","Ontdek PDF-tools","Eenvoudig. Veilig. Gratis.","Alle tools","PDF-TOOLS","Kies een tool"],
+    "Ελληνικά":["ΑΠΛΑ. ΓΡΗΓΟΡΑ. ΑΣΦΑΛΗ.","Όλα τα εργαλεία PDF σας.","Ένα απλό μέρος.","Εξερευνήστε τα εργαλεία PDF","Απλά. Ασφαλή. Δωρεάν.","Όλα τα εργαλεία","ΕΡΓΑΛΕΙΑ PDF","Επιλέξτε εργαλείο"],
+    "हिन्दी":["आसान। तेज़। सुरक्षित।","आपके सभी PDF टूल।","एक आसान जगह।","PDF टूल देखें","आसान। सुरक्षित। मुफ़्त।","सभी टूल","PDF टूल","टूल चुनें"],
+    "Bahasa Indonesia":["SEDERHANA. CEPAT. AMAN.","Semua alat PDF Anda.","Satu tempat sederhana.","Jelajahi Alat PDF","Sederhana. Aman. Gratis.","Semua Alat","ALAT PDF","Pilih alat"],
+    "Bahasa Melayu":["MUDAH. PANTAS. SELAMAT.","Semua alat PDF anda.","Satu tempat yang mudah.","Terokai Alat PDF","Mudah. Selamat. Percuma.","Semua alat","ALAT PDF","Pilih alat"],
+    "Polski":["PROSTO. SZYBKO. BEZPIECZNIE.","Wszystkie narzędzia PDF.","Jedno proste miejsce.","Poznaj narzędzia PDF","Prosto. Bezpiecznie. Bezpłatnie.","Wszystkie narzędzia","NARZĘDZIA PDF","Wybierz narzędzie"],
+    "Svenska":["ENKELT. SNABBT. SÄKERT.","Alla dina PDF-verktyg.","En enkel plats.","Utforska PDF-verktyg","Enkelt. Säkert. Gratis.","Alla verktyg","PDF-VERKTYG","Välj ett verktyg"],
+    "ภาษาไทย":["ง่าย รวดเร็ว ปลอดภัย","เครื่องมือ PDF ทั้งหมดของคุณ","ครบจบในที่เดียว","สำรวจเครื่องมือ PDF","ง่าย ปลอดภัย ฟรี","เครื่องมือทั้งหมด","เครื่องมือ PDF","เลือกเครื่องมือ"],
+    "Türkçe":["BASİT. HIZLI. GÜVENLİ.","Tüm PDF araçlarınız.","Tek bir kolay yer.","PDF Araçlarını Keşfet","Basit. Güvenli. Ücretsiz.","Tüm araçlar","PDF ARAÇLARI","Bir araç seçin"],
+    "Українська":["ПРОСТО. ШВИДКО. БЕЗПЕЧНО.","Усі ваші PDF-інструменти.","В одному місці.","Переглянути PDF-інструменти","Просто. Безпечно. Безкоштовно.","Усі інструменти","PDF-ІНСТРУМЕНТИ","Виберіть інструмент"],
+    "Tiếng Việt":["ĐƠN GIẢN. NHANH. AN TOÀN.","Tất cả công cụ PDF của bạn.","Trong một nơi duy nhất.","Khám phá công cụ PDF","Đơn giản. An toàn. Miễn phí.","Tất cả công cụ","CÔNG CỤ PDF","Chọn một công cụ"],
+    "Kiswahili":["RAHISI. HARAKA. SALAMA.","Zana zako zote za PDF.","Mahali pamoja rahisi.","Gundua Zana za PDF","Rahisi. Salama. Bila malipo.","Zana Zote","ZANA ZA PDF","Chagua zana"]
+  };
+  Object.entries(homepageTranslationsByLanguage).forEach(([language, entries]) => {
+    const dictionary = translations[language] || (translations[language] = {});
+    homepageTranslationKeys.forEach((key, index) => { dictionary[key] = entries[index]; });
+  });
   Object.entries(commonTranslationsByLanguage).forEach(([language, entries]) => {
     const dictionary = translations[language] || (translations[language] = {});
     commonTranslationKeys.forEach((key, index) => { dictionary[key] = entries[index]; });
