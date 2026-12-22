@@ -423,6 +423,12 @@ input[type="search"]:focus {
   flex-shrink: 0;
 }
 
+.tool-icon svg,
+.tool-card .icon svg {
+  color: #000;
+  stroke: #000;
+}
+
 /* ================================
    CATEGORIES
 ================================ */
