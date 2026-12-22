@@ -2123,9 +2123,15 @@ function App() {
         )}
         {toolPageSlug && selectedTool && <style>{`.tool-page-mode main > * { display: none !important; } .tool-page-mode main > .tool-page-toolbar { display: flex !important; } ${selectedTool.target === "merge" ? ".tool-page-mode main > .hero { display: block !important; } .tool-page-mode main > .hero > *:not(#merge) { display: none !important; } .tool-page-mode #merge { display: flex !important; }" : selectedTool.target ? `.tool-page-mode main > #${selectedTool.target} { display: flex !important; }` : ".tool-page-mode main > #new-tool-workspace { display: flex !important; }"}`}</style>}
         <section className="hero">
-          <div className="eyebrow"><Zap size={15} /> SIMPLE. FAST. SECURE.</div>
-          <h1>Every tool you need to work with PDFs in one place</h1>
-          <p>Every tool you need to use PDFs, at your fingertips. All are free and easy to use. Merge, split, compress, convert, rotate, unlock and watermark PDFs with just a few clicks.</p>
+          <div className="hero-copy">
+            <div className="eyebrow"><span className="hero-eyebrow-dot" /> YOUR ALL-IN-ONE PDF WORKSPACE</div>
+            <h1>Make PDFs work <span>for you.</span></h1>
+            <p>Everything you need to manage documents, all in one place. Merge, split, compress, convert and protect your PDFs with simple tools that get the job done.</p>
+            <div className="hero-actions">
+              <a className="hero-cta" href="#tools">Explore all tools <ArrowRight size={17} /></a>
+              <span className="hero-note"><ShieldCheck size={17} /> Simple tools. Smoother workflows.</span>
+            </div>
+          </div>
 
           <div className="upload-box" id="merge">
             <div className="upload-icon"><UploadCloud size={36} /></div>
