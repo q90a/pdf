@@ -1651,8 +1651,23 @@ function App() {
           });
         } else if (name === "Resize PDF") {
           const presets = { A4: [595.28,841.89], Letter: [612,792], A5: [419.53,595.28] };
-          const [w,h] = presets[toolOption || "A4"];
-          pages.forEach(page => page.setSize(w,h));
+          const [baseWidth, baseHeight] = presets[toolOption || "A4"];
+          pages.forEach(page => {
+            const { width: originalWidth, height: originalHeight } = page.getSize();
+            const landscape = originalWidth > originalHeight;
+            const width = landscape ? baseHeight : baseWidth;
+            const height = landscape ? baseWidth : baseHeight;
+            const scale = Math.min(width / originalWidth, height / originalHeight);
+            const offsetX = (width - originalWidth * scale) / 2;
+            const offsetY = (height - originalHeight * scale) / 2;
+
+            // Scale page content and annotations together, then center them on the new page.
+            page.scaleContent(scale, scale);
+            page.scaleAnnotations(scale, scale);
+            page.setSize(width, height);
+            page.translateContent(offsetX, offsetY);
+            page.translateAnnotations(offsetX, offsetY);
+          });
         } else if (name === "Remove Pages") {
           const indexes = parsePageRanges(toolOption, pages.length).map(page => page - 1).sort((a,b) => b-a);
           if (!indexes.length) throw new Error("Enter page numbers to remove, e.g. 2,4-5.");
