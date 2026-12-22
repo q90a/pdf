@@ -2124,12 +2124,12 @@ function App() {
         {toolPageSlug && selectedTool && <style>{`.tool-page-mode main > * { display: none !important; } .tool-page-mode main > .tool-page-toolbar { display: flex !important; } ${selectedTool.target === "merge" ? ".tool-page-mode main > .hero { display: block !important; } .tool-page-mode main > .hero > *:not(#merge) { display: none !important; } .tool-page-mode #merge { display: flex !important; }" : selectedTool.target ? `.tool-page-mode main > #${selectedTool.target} { display: flex !important; }` : ".tool-page-mode main > #new-tool-workspace { display: flex !important; }"}`}</style>}
         <section className="hero">
           <div className="hero-copy">
-            <div className="eyebrow"><span className="hero-eyebrow-dot" /> A BETTER WAY TO WORK WITH PDFs</div>
-            <h1>Your PDFs, <span>handled.</span></h1>
-            <p>From quick edits to everyday document tasks, get it done in a few clicks. Merge, split, compress, convert and protect your PDFs with all the essential tools in one beautifully simple workspace.</p>
+            <div className="eyebrow"><span className="hero-eyebrow-dot" /> SIMPLE. FAST. SECURE.</div>
+            <h1>All your PDF tools.<br /><span>One simple place.</span></h1>
+            <p>Everything you need to edit, convert, merge, compress and protect your PDF files — effortlessly and for free.</p>
             <div className="hero-actions">
-              <a className="hero-cta" href="#tools">Find your PDF tool <ArrowRight size={17} /></a>
-              <span className="hero-note"><ShieldCheck size={17} /> Less hassle. More done.</span>
+              <a className="hero-cta" href="#tools">Explore PDF Tools <ArrowRight size={17} /></a>
+              <span className="hero-note"><ShieldCheck size={17} /> Simple. Secure. Free.</span>
             </div>
             <div className="hero-benefits" aria-label="KivPDF benefits">
               <span><CheckCircle2 size={15} /> Easy to use</span>
