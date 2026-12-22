@@ -1348,3 +1348,23 @@ a:focus-visible {
       linear-gradient(180deg, #fff 0%, #f0f0f0 100%);
   }
 }
+
+
+/* Locale-aware layout: keep interface alignment and navigation coherent in RTL locales. */
+html[dir="rtl"] body { direction: rtl; text-align: right; }
+html[dir="rtl"] .hero-copy,
+html[dir="rtl"] .hero-actions,
+html[dir="rtl"] .hero-benefits { direction: rtl; }
+html[dir="rtl"] .tool-card { align-items: flex-end !important; text-align: right; }
+html[dir="rtl"] .tool-card h3,
+html[dir="rtl"] .tool-card p { text-align: right; }
+html[dir="rtl"] .tools-search input { text-align: right; }
+html[dir="rtl"] .language-dropdown { right: auto; left: 0; }
+html[dir="rtl"] .language-option { text-align: right; }
+html[dir="rtl"] .footer-bottom { direction: rtl; }
+html[dir="rtl"] input,
+html[dir="rtl"] textarea,
+html[dir="rtl"] select { text-align: right; }
+html[dir="rtl"] input[type="file"],
+html[dir="rtl"] input[type="checkbox"],
+html[dir="rtl"] input[type="radio"] { direction: ltr; }
