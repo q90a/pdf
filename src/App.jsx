@@ -1627,7 +1627,71 @@ function App() {
         const output = await zip.generateAsync({ type: "blob" });
         setNewToolResult({ title: "PDF converted to PNG!", detail: `${pdf.numPages} PNG images created.`, blob: output, filename: newToolFile.name.replace(/\.pdf$/i, "") + "-png.zip", downloadLabel: "Download PNG images (ZIP)", anotherLabel: "Convert another PDF" });
       } else {
-        const doc = await PDFDocument.load(bytes);
+        let doc;
+        try {
+          doc = await PDFDocument.load(bytes);
+        } catch (loadError) {
+          if (name !== "Add Page Numbers") throw loadError;
+
+          // Some valid PDFs use object structures that pdf-lib cannot resolve.
+          // Rebuild only this operation from PDF.js-rendered pages as a safe fallback.
+          pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+          const repairedDoc = await PDFDocument.create();
+          const size = Number(toolOption || 12);
+
+          for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+            const sourcePage = await pdf.getPage(pageNumber);
+            const viewport = sourcePage.getViewport({ scale: 2 });
+            const canvas = document.createElement("canvas");
+            const context = canvas.getContext("2d");
+            if (!context) throw new Error("Your browser could not create page images.");
+
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            await sourcePage.render({ canvasContext: context, viewport }).promise;
+
+            const imageBytes = await new Promise((resolve, reject) => {
+              canvas.toBlob(async blob => {
+                if (!blob) {
+                  reject(new Error("Could not prepare a page image."));
+                  return;
+                }
+                try {
+                  resolve(new Uint8Array(await blob.arrayBuffer()));
+                } catch (error) {
+                  reject(error);
+                }
+              }, "image/png");
+            });
+
+            const image = await repairedDoc.embedPng(imageBytes);
+            const pageWidth = viewport.width / 2;
+            const pageHeight = viewport.height / 2;
+            const outputPage = repairedDoc.addPage([pageWidth, pageHeight]);
+            outputPage.drawImage(image, { x: 0, y: 0, width: pageWidth, height: pageHeight });
+            outputPage.drawText(String(pageNumber), {
+              x: pageWidth / 2 - 5,
+              y: 18,
+              size,
+              color: rgb(0.2, 0.2, 0.2)
+            });
+
+            canvas.width = 0;
+            canvas.height = 0;
+            sourcePage.cleanup();
+          }
+
+          const output = await repairedDoc.save();
+          setNewToolResult({
+            title: "Page numbers added!",
+            detail: `Processed ${pdf.numPages} page(s). This PDF required compatibility processing, so page contents were preserved as high-resolution images.`,
+            blob: new Blob([output], { type: "application/pdf" }),
+            filename: newToolFile.name.replace(/\.pdf$/i, "") + "-add-page-numbers.pdf",
+            downloadLabel: "Download PDF",
+            anotherLabel: "Process another PDF"
+          });
+          return;
+        }
         const pages = doc.getPages();
         if (!pages.length) throw new Error("This PDF has no pages.");
         if (name === "Add Page Numbers") {
