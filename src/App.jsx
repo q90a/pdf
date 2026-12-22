@@ -39,7 +39,7 @@ const tools = [
   { name: "Watermark PDF", desc: "Add a watermark to PDF pages.", icon: FileText, ready: true },
   { name: "Rotate PDF", desc: "Rotate PDF pages in seconds.", icon: RotateCw, target: "rotate", active: true },
   { name: "HTML to PDF", desc: "Convert web pages and HTML into PDF.", icon: Globe },
-  { name: "Unlock PDF", desc: "Remove PDF restrictions.", icon: Unlock, target: "unlock", active: true }
+  { name: "Unlock PDF", desc: "Remove PDF restrictions.", icon: Unlock, target: "unlock", active: true },
   { name: "Protect PDF", desc: "Secure your PDF documents.", icon: ShieldCheck, target: "protect", active: true },
   { name: "Organize PDF", desc: "Reorder or remove PDF pages.", icon: Files, target: "organize", active: true },
   { name: "PDF to PDF/A", desc: "Convert documents to PDF/A format.", icon: FileType },
