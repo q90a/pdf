@@ -73,6 +73,24 @@ function App() {
   const [toolOption2, setToolOption2] = useState("");
   const [compareFile, setCompareFile] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const [selectedLanguage, setSelectedLanguage] = useState("English");
+
+  const languages = [
+    ["English", "English"], ["Català", "Catalan"],
+    ["Español", "Spanish"], ["Nederlands", "Dutch"],
+    ["Français", "French"], ["Ελληνικά", "Greek"],
+    ["Deutsch", "German"], ["हिन्दी", "Hindi"],
+    ["Italiano", "Italian"], ["Bahasa Indonesia", "Indonesian"],
+    ["Português", "Portuguese"], ["Bahasa Melayu", "Malay"],
+    ["日本語", "Japanese"], ["Polski", "Polish"],
+    ["Русский", "Russian"], ["Svenska", "Swedish"],
+    ["한국어", "Korean"], ["ภาษาไทย", "Thai"],
+    ["中文 (简体)", "Simplified Chinese"], ["Türkçe", "Turkish"],
+    ["中文 (繁體)", "Traditional Chinese"], ["Українська", "Ukrainian"],
+    ["العربية", "Arabic"], ["Tiếng Việt", "Vietnamese"],
+    ["Български", "Bulgarian"], ["Kiswahili", "Swahili"]
+  ];
 
   const [splitFile, setSplitFile] = useState(null);
   const [splitMode, setSplitMode] = useState("extract");
@@ -1839,6 +1857,25 @@ function App() {
           <a href="/#about" onClick={event => { if (toolPageSlug) { event.preventDefault(); backToTools(); setTimeout(() => goToSection("about"), 50); } }}>About</a>
         </nav>
 
+        <div className="language-picker">
+          <button type="button" className="language-trigger" aria-label="Choose language" aria-expanded={languageOpen} onClick={() => setLanguageOpen(open => !open)}>
+            <Globe size={19} /><span>{selectedLanguage === "English" ? "EN" : selectedLanguage}</span>
+          </button>
+          {languageOpen && <>
+            <button type="button" className="language-backdrop" aria-label="Close language menu" onClick={() => setLanguageOpen(false)} />
+            <div className="language-dropdown" role="dialog" aria-label="Select language">
+              <div className="language-dropdown-title">Choose your language</div>
+              <div className="language-grid">
+                {languages.map(([label, englishName]) => (
+                  <button type="button" key={englishName} className={selectedLanguage === label ? "language-option selected" : "language-option"} onClick={() => { setSelectedLanguage(label); setLanguageOpen(false); }}>
+                    <span>{label}</span>{selectedLanguage === label && <CheckCircle2 size={15} />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>}
+        </div>
+
         <a className="header-button" href="#merge">
           Get Started <ArrowRight size={16} />
         </a>
@@ -3078,6 +3115,23 @@ function App() {
             transform: translateX(0);
             opacity: 1;
           }
+        }
+
+        .language-picker { position: relative; z-index: 1002; }
+        .language-trigger { display: inline-flex; align-items: center; gap: 7px; padding: 10px 12px; border: 1px solid #dedede; border-radius: 10px; background: #fff; color: #222; font: inherit; font-weight: 650; cursor: pointer; }
+        .language-trigger:hover { background: #f5f5f5; }
+        .language-backdrop { position: fixed; inset: 0; z-index: 1000; border: 0; background: transparent; cursor: default; }
+        .language-dropdown { position: absolute; top: calc(100% + 12px); right: 0; z-index: 1003; width: min(510px, calc(100vw - 28px)); padding: 17px; border: 1px solid #e5e5e5; border-radius: 16px; background: #fff; box-shadow: 0 18px 55px rgba(0,0,0,.16); }
+        .language-dropdown-title { margin: 0 0 12px; color: #171717; font-size: 14px; font-weight: 750; }
+        .language-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; max-height: min(65vh, 520px); overflow-y: auto; }
+        .language-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 10px 9px; border: 1px solid transparent; border-radius: 8px; background: #fff; color: #333; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+        .language-option:hover { background: #f5f5f5; }
+        .language-option.selected { border-color: #d4d4d4; background: #f1f1f1; color: #111; font-weight: 750; }
+        @media (max-width: 700px) {
+          .language-picker { margin-left: auto; margin-right: 8px; }
+          .language-trigger { padding: 9px; }
+          .language-trigger span { display: none; }
+          .language-dropdown { position: fixed; top: 74px; right: 12px; }
         }
 
         html {
