@@ -2004,7 +2004,7 @@ function App() {
   );
 
   return (
-    <div className={`site${toolPageSlug ? " tool-page-mode" : ""}`} lang="en" dir="ltr">
+    <div className={`site${toolPageSlug ? " tool-page-mode" : ""}`} lang={{"English":"en","Español":"es","Français":"fr","Deutsch":"de","Italiano":"it","Português":"pt","日本語":"ja","Русский":"ru","한국어":"ko","中文 (简体)":"zh-CN","中文 (繁體)":"zh-TW","العربية":"ar","Български":"bg","Català":"ca","Nederlands":"nl","Ελληνικά":"el","हिन्दी":"hi","Bahasa Indonesia":"id","Bahasa Melayu":"ms","Polski":"pl","Svenska":"sv","ภาษาไทย":"th","Türkçe":"tr","Українська":"uk","Tiếng Việt":"vi","Kiswahili":"sw"}[selectedLanguage] || "en"} dir={selectedLanguage === "العربية" ? "rtl" : "ltr"}>
       <header className="header">
         <a className="logo" href="#">
           <img src="/logo.JPEG" alt="KivPDF" className="logo-image" />
