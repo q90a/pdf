@@ -1269,7 +1269,11 @@ function App() {
         if (node.__kivOriginal == null) node.__kivOriginal = current;
         const original = node.__kivOriginal;
         const key = original.trim();
-        const translated = activeTranslations[key];
+        let translated = activeTranslations[key];
+        if (!translated && /^Processing page \\d+\\.\\.\\.$/.test(key)) {
+          const pageNumber = key.match(/^Processing page (\\d+)\\.\\.\\.$/)?.[1];
+          translated = activeTranslations["Processing page"] ? `${activeTranslations["Processing page"]} ${pageNumber}...` : undefined;
+        }
         const start = original.match(/^\\s*/)?.[0] || "";
         const end = original.match(/\\s*$/)?.[0] || "";
         const nextValue = translated ? start + translated + end : original;
