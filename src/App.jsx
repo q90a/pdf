@@ -1686,7 +1686,7 @@ function App() {
             title: "Page numbers added!",
             detail: `Processed ${pdf.numPages} page(s). This PDF required compatibility processing, so page contents were preserved as high-resolution images.`,
             blob: new Blob([output], { type: "application/pdf" }),
-            filename: newToolFile.name.replace(/\\.pdf$/i, "") + "-add-page-numbers.pdf",
+            filename: newToolFile.name.replace(/\.pdf$/i, "") + "-add-page-numbers.pdf",
             downloadLabel: "Download PDF",
             anotherLabel: "Process another PDF"
           });
