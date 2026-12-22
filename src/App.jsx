@@ -2124,12 +2124,17 @@ function App() {
         {toolPageSlug && selectedTool && <style>{`.tool-page-mode main > * { display: none !important; } .tool-page-mode main > .tool-page-toolbar { display: flex !important; } ${selectedTool.target === "merge" ? ".tool-page-mode main > .hero { display: block !important; } .tool-page-mode main > .hero > *:not(#merge) { display: none !important; } .tool-page-mode #merge { display: flex !important; }" : selectedTool.target ? `.tool-page-mode main > #${selectedTool.target} { display: flex !important; }` : ".tool-page-mode main > #new-tool-workspace { display: flex !important; }"}`}</style>}
         <section className="hero">
           <div className="hero-copy">
-            <div className="eyebrow"><span className="hero-eyebrow-dot" /> YOUR ALL-IN-ONE PDF WORKSPACE</div>
-            <h1>Make PDFs work <span>for you.</span></h1>
-            <p>Everything you need to manage documents, all in one place. Merge, split, compress, convert and protect your PDFs with simple tools that get the job done.</p>
+            <div className="eyebrow"><span className="hero-eyebrow-dot" /> A BETTER WAY TO WORK WITH PDFs</div>
+            <h1>Your PDFs, <span>handled.</span></h1>
+            <p>From quick edits to everyday document tasks, get it done in a few clicks. Merge, split, compress, convert and protect your PDFs with all the essential tools in one beautifully simple workspace.</p>
             <div className="hero-actions">
-              <a className="hero-cta" href="#tools">Explore all tools <ArrowRight size={17} /></a>
-              <span className="hero-note"><ShieldCheck size={17} /> Simple tools. Smoother workflows.</span>
+              <a className="hero-cta" href="#tools">Find your PDF tool <ArrowRight size={17} /></a>
+              <span className="hero-note"><ShieldCheck size={17} /> Less hassle. More done.</span>
+            </div>
+            <div className="hero-benefits" aria-label="KivPDF benefits">
+              <span><CheckCircle2 size={15} /> Easy to use</span>
+              <span><CheckCircle2 size={15} /> Free tools</span>
+              <span><CheckCircle2 size={15} /> No complicated setup</span>
             </div>
           </div>
 
