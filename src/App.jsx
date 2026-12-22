@@ -77,19 +77,16 @@ function App() {
   const [selectedLanguage, setSelectedLanguage] = useState("English");
 
   const languages = [
-    ["English", "English"], ["Català", "Catalan"],
-    ["Español", "Spanish"], ["Nederlands", "Dutch"],
-    ["Français", "French"], ["Ελληνικά", "Greek"],
-    ["Deutsch", "German"], ["हिन्दी", "Hindi"],
-    ["Italiano", "Italian"], ["Bahasa Indonesia", "Indonesian"],
-    ["Português", "Portuguese"], ["Bahasa Melayu", "Malay"],
-    ["日本語", "Japanese"], ["Polski", "Polish"],
-    ["Русский", "Russian"], ["Svenska", "Swedish"],
-    ["한국어", "Korean"], ["ภาษาไทย", "Thai"],
-    ["中文 (简体)", "Simplified Chinese"], ["Türkçe", "Turkish"],
-    ["中文 (繁體)", "Traditional Chinese"], ["Українська", "Ukrainian"],
-    ["العربية", "Arabic"], ["Tiếng Việt", "Vietnamese"],
-    ["Български", "Bulgarian"], ["Kiswahili", "Swahili"]
+    ["English", "English"], ["Español", "Spanish"], ["Français", "French"],
+    ["Deutsch", "German"], ["Italiano", "Italian"], ["Português", "Portuguese"],
+    ["日本語", "Japanese"], ["Русский", "Russian"], ["한국어", "Korean"],
+    ["中文 (简体)", "Simplified Chinese"], ["中文 (繁體)", "Traditional Chinese"],
+    ["العربية", "Arabic"], ["Български", "Bulgarian"],
+    ["Català", "Catalan"], ["Nederlands", "Dutch"], ["Ελληνικά", "Greek"],
+    ["हिन्दी", "Hindi"], ["Bahasa Indonesia", "Indonesian"],
+    ["Bahasa Melayu", "Malay"], ["Polski", "Polish"], ["Svenska", "Swedish"],
+    ["ภาษาไทย", "Thai"], ["Türkçe", "Turkish"], ["Українська", "Ukrainian"],
+    ["Tiếng Việt", "Vietnamese"], ["Kiswahili", "Swahili"]
   ];
 
   const [splitFile, setSplitFile] = useState(null);
@@ -3123,7 +3120,7 @@ function App() {
         .language-backdrop { position: fixed; inset: 0; z-index: 1000; border: 0; background: transparent; cursor: default; }
         .language-dropdown { position: absolute; top: calc(100% + 12px); right: 0; z-index: 1003; width: min(510px, calc(100vw - 28px)); padding: 17px; border: 1px solid #e5e5e5; border-radius: 16px; background: #fff; box-shadow: 0 18px 55px rgba(0,0,0,.16); }
         .language-dropdown-title { margin: 0 0 12px; color: #171717; font-size: 14px; font-weight: 750; }
-        .language-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; max-height: min(65vh, 520px); overflow-y: auto; }
+        .language-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(13, auto); grid-auto-flow: column; gap: 4px 8px; max-height: min(65vh, 520px); overflow-y: auto; }
         .language-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 10px 9px; border: 1px solid transparent; border-radius: 8px; background: #fff; color: #333; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
         .language-option:hover { background: #f5f5f5; }
         .language-option.selected { border-color: #d4d4d4; background: #f1f1f1; color: #111; font-weight: 750; }
