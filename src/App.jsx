@@ -192,7 +192,8 @@ function App() {
     "Tiếng Việt": {"All Tools":"Tất cả công cụ","Features":"Tính năng","About":"Giới thiệu","Choose language":"Chọn ngôn ngữ","Choose your language":"Chọn ngôn ngữ của bạn","Get Started":"Bắt đầu","NAVIGATION":"ĐIỀU HƯỚNG","Home":"Trang chủ","PDF TOOLS":"CÔNG CỤ PDF","Search tools...":"Tìm công cụ...","Clear":"Xóa","No tools found. Try another search.":"Không tìm thấy công cụ. Hãy thử tìm kiếm khác.","Your documents deserve secure handling.":"Tài liệu của bạn xứng đáng được xử lý an toàn.","Simple tools with a smooth experience.":"Công cụ đơn giản với trải nghiệm mượt mà.","Use KivPDF on desktop, tablet, or mobile.":"Sử dụng KivPDF trên máy tính, máy tính bảng hoặc điện thoại.","Privacy · Terms · Contact":"Quyền riêng tư · Điều khoản · Liên hệ"},
     "Kiswahili": {"All Tools":"Zana Zote","Features":"Vipengele","About":"Kuhusu","Choose language":"Chagua lugha","Choose your language":"Chagua lugha yako","Get Started":"Anza","NAVIGATION":"URAMBAZAJI","Home":"Nyumbani","PDF TOOLS":"ZANA ZA PDF","Search tools...":"Tafuta zana...","Clear":"Futa","No tools found. Try another search.":"Hakuna zana zilizopatikana. Jaribu utafutaji mwingine.","Your documents deserve secure handling.":"Hati zako zinastahili kushughulikiwa kwa usalama.","Simple tools with a smooth experience.":"Zana rahisi zenye matumizi mazuri.","Use KivPDF on desktop, tablet, or mobile.":"Tumia KivPDF kwenye kompyuta, kompyuta kibao au simu.","Privacy · Terms · Contact":"Faragha · Masharti · Mawasiliano"}
   };
-\n  const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}) };
+
+  const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
     const localeByLanguage = {
