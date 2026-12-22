@@ -921,6 +921,9 @@ a:focus-visible {
 
 .footer-logo .logo-image {
   width: 125px;
+  /* Turn the white JPEG canvas black and the dark logo artwork white
+     so it blends into the dark footer without a white rectangle. */
+  filter: invert(1);
 }
 
 
