@@ -1270,8 +1270,8 @@ function App() {
         const original = node.__kivOriginal;
         const key = original.trim();
         let translated = activeTranslations[key];
-        if (!translated && /^Processing page \\d+\\.\\.\\.$/.test(key)) {
-          const pageNumber = key.match(/^Processing page (\\d+)\\.\\.\\.$/)?.[1];
+        if (!translated && /^Processing page \d+\.\.\.$/.test(key)) {
+          const pageNumber = key.match(/^Processing page (\d+)\.\.\.$/)?.[1];
           translated = activeTranslations["Processing page"] ? `${activeTranslations["Processing page"]} ${pageNumber}...` : undefined;
         }
         const start = original.match(/^\\s*/)?.[0] || "";
