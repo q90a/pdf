@@ -359,7 +359,7 @@ input[type="search"]:focus {
 
 .tools-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -436,8 +436,23 @@ input[type="search"]:focus {
 .categories {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
-  margin: 25px 0;
+  margin: 25px auto 22px;
+}
+.categories button {
+  padding: 9px 18px;
+  border: 1px solid #dedee5;
+  border-radius: 999px;
+  background: #fff;
+  color: #45454d;
+  font-size: 14px;
+  font-weight: 650;
+}
+.categories button.active {
+  background: #292930;
+  border-color: #292930;
+  color: #fff;
 }
 
 .categories button {
@@ -959,4 +974,47 @@ a:focus-visible {
   .tool-page-toolbar > div { order: 2; flex-basis: 100%; }
   .tool-page-status { margin-left: auto; }
   .tool-page-mode main > .upload-box, .tool-page-mode main > .organize-box, .tool-page-mode main > .new-tool-workspace { width: calc(100% - 24px); }
+}
+
+
+/* Homepage tool directory layout */
+.hero {
+  padding: 54px 20px 38px;
+  background: #f7f6fa;
+}
+.hero h1 {
+  max-width: 850px;
+  letter-spacing: -1.8px;
+}
+.hero p {
+  max-width: 900px;
+  font-size: 17px;
+  line-height: 1.55;
+}
+.tools-section {
+  background: #f7f6fa;
+  max-width: none;
+  padding-top: 34px;
+}
+.tools-heading .eyebrow,
+.tools-heading h2 { display: none; }
+.tools-heading p { margin: 0; }
+.tool-card {
+  min-height: 190px;
+  border-color: #dedee5;
+  border-radius: 18px;
+  box-shadow: none;
+}
+.tool-card:hover { transform: translateY(-2px); }
+.tool-card .card-arrow { display: none; }
+@media (max-width: 640px) {
+  .tools-section { padding: 28px 14px 48px; }
+  .tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tool-card { min-height: 188px; padding: 16px 14px; }
+  .tool-card h3 { font-size: 14px; }
+  .tool-card p { font-size: 12px; line-height: 1.45; }
+  .categories { gap: 8px; }
+  .categories button { padding: 8px 12px; font-size: 12px; }
+  .hero { padding: 42px 16px 24px; }
+  .hero h1 { font-size: clamp(30px, 8vw, 42px); }
 }
