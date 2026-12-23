@@ -3329,33 +3329,63 @@ function App() {
             if (!ocrContext) throw new Error("Your browser could not create an OCR canvas for page " + pageNumber + ".");
             await page.render({ canvasContext: ocrContext, viewport: ocrViewport }).promise;
             const recognition = await wordOcrWorker.recognize(ocrCanvas);
-            // Do not discard readable Arabic tokens solely because Tesseract
-            // assigned them a low confidence score on older scanned print.
-            const words = (recognition.data.words || []).filter(word =>
-              word.text && word.text.trim() && word.bbox &&
-              Number.isFinite(word.bbox.x0) && Number.isFinite(word.bbox.y0) &&
-              Number.isFinite(word.bbox.x1) && Number.isFinite(word.bbox.y1)
+            // Prefer Tesseract's own line text: it preserves its recognition
+            // reading order for Arabic/English mixtures. Re-sorting individual
+            // words by x-coordinate can reverse RTL word order and scramble lines.
+            const recognizedLines = (recognition.data.lines || []).filter(line =>
+              line.text && line.text.trim() && line.bbox &&
+              Number.isFinite(line.bbox.x0) && Number.isFinite(line.bbox.y0) &&
+              Number.isFinite(line.bbox.x1) && Number.isFinite(line.bbox.y1)
             );
-            const ocrLines = [];
-            for (const word of words) {
-              const x = word.bbox.x0 / ocrScale;
-              const y = viewport.height - word.bbox.y1 / ocrScale;
-              const fontSize = Math.max(6, Math.min(48, (word.bbox.y1 - word.bbox.y0) / ocrScale));
-              let target = ocrLines.find(candidate => Math.abs(candidate.y - y) <= Math.max(3, fontSize * 0.55));
-              if (!target) {
-                target = { y, items: [] };
-                ocrLines.push(target);
+            const ocrLines = recognizedLines.map(line => {
+              const x0 = line.bbox.x0 / ocrScale;
+              const y0 = line.bbox.y0 / ocrScale;
+              const x1 = line.bbox.x1 / ocrScale;
+              const y1 = line.bbox.y1 / ocrScale;
+              const fontSize = Math.max(6, Math.min(48, y1 - y0));
+              return {
+                y: viewport.height - y1,
+                preserveItemOrder: true,
+                items: [{
+                  str: line.text.trim(),
+                  x: x0,
+                  width: Math.max(0, x1 - x0),
+                  fontSize,
+                  bold: false,
+                  italic: false,
+                  fontName: "OCR",
+                  height: fontSize
+                }]
+              };
+            });
+
+            // Fall back to word boxes only if Tesseract did not return line data.
+            if (!ocrLines.length) {
+              const words = (recognition.data.words || []).filter(word =>
+                word.text && word.text.trim() && word.bbox &&
+                Number.isFinite(word.bbox.x0) && Number.isFinite(word.bbox.y0) &&
+                Number.isFinite(word.bbox.x1) && Number.isFinite(word.bbox.y1)
+              );
+              for (const word of words) {
+                const x = word.bbox.x0 / ocrScale;
+                const y = viewport.height - word.bbox.y1 / ocrScale;
+                const fontSize = Math.max(6, Math.min(48, (word.bbox.y1 - word.bbox.y0) / ocrScale));
+                let target = ocrLines.find(candidate => Math.abs(candidate.y - y) <= Math.max(3, fontSize * 0.55));
+                if (!target) {
+                  target = { y, items: [] };
+                  ocrLines.push(target);
+                }
+                target.items.push({
+                  str: word.text.trim(),
+                  x,
+                  width: Math.max(0, (word.bbox.x1 - word.bbox.x0) / ocrScale),
+                  fontSize,
+                  bold: false,
+                  italic: false,
+                  fontName: "OCR",
+                  height: fontSize
+                });
               }
-              target.items.push({
-                str: word.text.trim(),
-                x,
-                width: Math.max(0, (word.bbox.x1 - word.bbox.x0) / ocrScale),
-                fontSize,
-                bold: false,
-                italic: false,
-                fontName: "OCR",
-                height: fontSize
-              });
             }
 
             // Fallback for OCR engines that return text but omit word boxes.
@@ -3390,7 +3420,7 @@ function App() {
             const rtl = /[\u0590-\u08FF]/.test(rawText);
             // PDF.js reports visual coordinates. Arabic runs must be assembled
             // from right to left; Latin-only lines remain left to right.
-            line.items.sort((a, b) => rtl ? b.x - a.x : a.x - b.x);
+            if (!line.preserveItemOrder) line.items.sort((a, b) => rtl ? b.x - a.x : a.x - b.x);
             const runs = [];
             let previous = null;
             for (const item of line.items) {
