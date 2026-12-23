@@ -2053,6 +2053,40 @@ function App() {
     toolCatalogTranslations["العربية"]["Unlock PDF"][0] = "إلغاء قفل PDF";
   }
 
+
+  const downloadUiTranslations = {
+    "Español": ["Descargar", "Descargar JPG"],
+    "Français": ["Télécharger", "Télécharger le JPG"],
+    "Deutsch": ["Herunterladen", "JPG herunterladen"],
+    "Italiano": ["Scarica", "Scarica JPG"],
+    "Português": ["Baixar", "Baixar JPG"],
+    "日本語": ["ダウンロード", "JPGをダウンロード"],
+    "Русский": ["Скачать", "Скачать JPG"],
+    "한국어": ["다운로드", "JPG 다운로드"],
+    "中文 (简体)": ["下载", "下载 JPG"],
+    "中文 (繁體)": ["下載", "下載 JPG"],
+    "العربية": ["تنزيل", "تنزيل JPG"],
+    "Български": ["Изтегляне", "Изтегляне на JPG"],
+    "Català": ["Baixa", "Baixa JPG"],
+    "Nederlands": ["Downloaden", "JPG downloaden"],
+    "Ελληνικά": ["Λήψη", "Λήψη JPG"],
+    "हिन्दी": ["डाउनलोड करें", "JPG डाउनलोड करें"],
+    "Bahasa Indonesia": ["Unduh", "Unduh JPG"],
+    "Bahasa Melayu": ["Muat turun", "Muat turun JPG"],
+    "Polski": ["Pobierz", "Pobierz JPG"],
+    "Svenska": ["Ladda ned", "Ladda ned JPG"],
+    "ภาษาไทย": ["ดาวน์โหลด", "ดาวน์โหลด JPG"],
+    "Türkçe": ["İndir", "JPG'yi indir"],
+    "Українська": ["Завантажити", "Завантажити JPG"],
+    "Tiếng Việt": ["Tải xuống", "Tải JPG xuống"],
+    "Kiswahili": ["Pakua", "Pakua JPG"]
+  };
+  Object.entries(downloadUiTranslations).forEach(([language, values]) => {
+    const dictionary = toolFormTranslations[language] || (toolFormTranslations[language] = {});
+    dictionary["Download"] = values[0];
+    dictionary["Download JPG"] = values[1];
+  });
+
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}), ...(toolCategoryTranslations[selectedLanguage] || {}), ...(homepageChromeTranslations[selectedLanguage] || {}), ...(extraChromeTranslations[selectedLanguage] || {}), ...(toolStatusTranslations[selectedLanguage] || {}), ...(toolFormTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
