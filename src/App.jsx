@@ -3493,18 +3493,20 @@ function App() {
           return '<w:p><w:pPr>' + paragraphProperties + '</w:pPr>' + runs + '</w:p>';
         };
 
-        // Rebuild each PDF page as editable Word content in its original page order.
+        // Stable hybrid DOCX layout:
+        // 1) Each source page is a normal INLINE image paragraph (never a floating anchor).
+        // 2) OCR/native text is provided as editable Word text in a clearly separated
+        //    transcript section, page by page. This avoids unreliable image/text overlays
+        //    and prevents Word from silently moving floating page backgrounds.
         const zip = new JSZip();
         const wordFolder = zip.folder("word");
         const mediaFolder = wordFolder.folder("media");
         const imageRelationships = [];
-        // Preserve vector artwork, logos, fills, rules and other page graphics by
-        // rendering each source page as a page-sized background image. The text
-        // and detected tables remain in the DOCX as a separate editable layer.
-        const pageBackgroundParts = [];
+        const visualPageParts = [];
+        const transcriptParts = [];
         for (let pageIndex = 0; pageIndex < pdf.numPages; pageIndex++) {
           const sourcePage = await pdf.getPage(pageIndex + 1);
-          const renderScale = 2;
+          const renderScale = 1.35;
           const renderViewport = sourcePage.getViewport({ scale: renderScale });
           const pageCanvas = document.createElement("canvas");
           pageCanvas.width = Math.ceil(renderViewport.width);
@@ -3515,91 +3517,43 @@ function App() {
           pageContext.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
           await sourcePage.render({ canvasContext: pageContext, viewport: renderViewport }).promise;
 
-          // Remove the rasterized text from the visual layer before placing the
-          // editable Word text on top. This avoids showing every source line twice.
-          // Keep the masks tight so nearby logos, rules and illustrations remain visible.
-          const pageTextLines = pages[pageIndex].lines || [];
-          for (const line of pageTextLines) {
-            const items = line.sourceItems || [];
-            if (!items.length) continue;
-            const left = Math.min(...items.map(item => Number(item.x) || 0));
-            const right = Math.max(...items.map(item => (Number(item.x) || 0) + Math.max(0, Number(item.width) || 0)));
-            const fontSize = Math.max(6, ...items.map(item => Number(item.fontSize) || 11));
-            const [maskX, maskY] = renderViewport.convertToViewportPoint(left, line.y);
-            const maskWidth = Math.max(2, (right - left) * renderScale);
-            const maskHeight = Math.max(4, fontSize * renderScale * 1.35);
-            pageContext.fillStyle = "#ffffff";
-            pageContext.fillRect(
-              Math.max(0, maskX - renderScale),
-              Math.max(0, maskY - maskHeight * 0.82),
-              Math.min(pageCanvas.width, maskWidth + renderScale * 2),
-              Math.min(pageCanvas.height, maskHeight)
-            );
-          }
-
           const pageBlob = await new Promise((resolve, reject) => pageCanvas.toBlob(
             value => value ? resolve(value) : reject(new Error("Could not render source page " + (pageIndex + 1) + ".")),
-            "image/png"
+            "image/jpeg",
+            0.88
           ));
-          const pageImageName = "source-page-" + (pageIndex + 1) + ".png";
+          const pageImageName = "source-page-" + (pageIndex + 1) + ".jpg";
           mediaFolder.file(pageImageName, new Uint8Array(await pageBlob.arrayBuffer()));
           const pageRelId = "rIdSourcePage" + (pageIndex + 1);
           imageRelationships.push('<Relationship Id="' + pageRelId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + pageImageName + '"/>');
+
           const pageCx = Math.round(pages[pageIndex].width * 12700);
           const pageCy = Math.round(pages[pageIndex].height * 12700);
-          pageBackgroundParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="1" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="' + pageCx + '" cy="' + pageCy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + (5000 + pageIndex) + '" name="Original PDF page background ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (5000 + pageIndex) + '" name="' + pageImageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + pageRelId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + pageCx + '" cy="' + pageCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>');
+          const drawingId = 5000 + pageIndex;
+          const inlineImage = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + pageCx + '" cy="' + pageCy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="' + drawingId + '" name="PDF page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + drawingId + '" name="' + pageImageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + pageRelId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + pageCx + '" cy="' + pageCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+          visualPageParts.push((pageIndex ? '<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:t></w:t></w:r></w:p>' : '') + inlineImage);
+
+          if (pageIndex === 0) {
+            transcriptParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="30"/></w:rPr><w:t>Editable text transcript</w:t></w:r></w:p>');
+          }
+          transcriptParts.push('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="240" w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t>Page ' + (pageIndex + 1) + '</w:t></w:r></w:p>');
+          for (const line of pages[pageIndex].lines || []) {
+            const rtl = /[\u0590-\u08FF]/.test(line.text);
+            const runs = (line.runs || []).map(run => {
+              const size = Math.max(16, Math.min(48, Math.round((run.fontSize || 11) * 2)));
+              return '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="' + size + '"/><w:szCs w:val="' + size + '"/>' +
+                (run.bold ? '<w:b/><w:bCs/>' : '') + (run.italic ? '<w:i/><w:iCs/>' : '') +
+                (rtl ? '<w:rtl/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(run.str) + '</w:t></w:r>';
+            }).join("");
+            if (runs) transcriptParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="100"/>' +
+              (rtl ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>') +
+              '</w:pPr>' + runs + '</w:p>');
+          }
           pageCanvas.width = 0;
           pageCanvas.height = 0;
           sourcePage.cleanup();
         }
-        // The page-sized background already contains every PDF image and graphic.
-        // Do not extract and overlay the same image objects again: doing so duplicates
-        // logos/photos and can misplace rotated or clipped images.
-        const editableParts = [];
-        pages.forEach((page, index) => {
-          // Start each page before adding its anchored background. Otherwise Word
-          // may attach the page-N background to the preceding page.
-          if (index > 0) editableParts.push('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:t></w:t></w:r></w:p>');
-          editableParts.push(pageBackgroundParts[index]);
-          let previousY = null;
-          let lineIndex = 0;
-          while (lineIndex < page.lines.length) {
-            const table = (page.tables || []).find(region => region.start === page.lines[lineIndex]);
-            if (table) {
-              const columnCount = Math.max(1, ...table.rows.map(row => (row.sourceItems || []).length));
-              const tableWidthTwips = Math.max(2400, Math.round(firstPageWidth * 20 * 0.94));
-              const baseColumnWidth = Math.floor(tableWidthTwips / columnCount);
-              const columnWidths = Array.from({ length: columnCount }, (_, columnIndex) =>
-                columnIndex === columnCount - 1 ? tableWidthTwips - baseColumnWidth * (columnCount - 1) : baseColumnWidth
-              );
-              const tableGridXml = '<w:tblGrid>' + columnWidths.map(width => '<w:gridCol w:w="' + width + '"/>').join('') + '</w:tblGrid>';
-              const rowsXml = table.rows.map(row => {
-                const sourceItems = row.sourceItems || [];
-                const cells = Array.from({ length: columnCount }, (_, cellIndex) => {
-                  const item = sourceItems[cellIndex];
-                  if (!item) {
-                    return '<w:tc><w:tcPr><w:tcW w:w="' + columnWidths[cellIndex] + '" w:type="dxa"/></w:tcPr><w:p/></w:tc>';
-                  }
-                  const rtlCell = /[\\u0590-\\u08FF]/.test(item.str);
-                  const size = Math.max(12, Math.min(96, Math.round(item.fontSize * 2)));
-                  const run = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="' + size + '"/>' +
-                    (item.bold ? '<w:b/><w:bCs/>' : '') +
-                    (item.italic ? '<w:i/><w:iCs/>' : '') +
-                    (rtlCell ? '<w:rtl/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(item.str) + '</w:t></w:r>';
-                  return '<w:tc><w:tcPr><w:tcW w:w="' + columnWidths[cellIndex] + '" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr>' + (rtlCell ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>') + '</w:pPr>' + run + '</w:p></w:tc>';
-                }).join('');
-                return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + cells + '</w:tr>';
-              }).join('');
-              editableParts.push('<w:tbl><w:tblPr><w:tblW w:w="' + tableWidthTwips + '" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar><w:tblBorders><w:top w:val="single" w:sz="4" w:color="808080"/><w:left w:val="single" w:sz="4" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:color="808080"/><w:right w:val="single" w:sz="4" w:color="808080"/><w:insideH w:val="single" w:sz="4" w:color="B0B0B0"/><w:insideV w:val="single" w:sz="4" w:color="B0B0B0"/></w:tblBorders></w:tblPr>' + tableGridXml + rowsXml + '</w:tbl>');
-              lineIndex += table.rows.length;
-              previousY = null;
-              continue;
-            }
-            const line = page.lines[lineIndex++];
-            editableParts.push(makeParagraph(line, page.height, previousY));
-            previousY = line.y;
-          }
-        });
+
         const pageWidthTwips = Math.max(7200, Math.round(firstPageWidth * 20));
         const pageHeightTwips = Math.max(7200, Math.round(firstPageHeight * 20));
         const orientation = pageWidthTwips > pageHeightTwips ? ' w:orient="landscape"' : "";
@@ -3608,7 +3562,7 @@ function App() {
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
           '<Default Extension="xml" ContentType="application/xml"/>' +
-          '<Default Extension="png" ContentType="image/png"/>' +
+          '<Default Extension="jpg" ContentType="image/jpeg"/>' +
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
           '</Types>'
@@ -3622,7 +3576,7 @@ function App() {
         wordFolder.file("document.xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
-          '<w:body>' + editableParts.join("") +
+          '<w:body>' + visualPageParts.join("") + transcriptParts.join("") +
           '<w:sectPr><w:pgSz w:w="' + pageWidthTwips + '" w:h="' + pageHeightTwips + '"' + orientation + '/>' +
           '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/>' +
           '</w:sectPr></w:body></w:document>'
@@ -3644,16 +3598,16 @@ function App() {
           mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           compression: "DEFLATE"
         });
-        if (!editableParts.length || extractedCharacters < 1) {
-          throw new Error("The editable Word document contains no extracted page content.");
+        if (!visualPageParts.length || extractedCharacters < 1) {
+          throw new Error("The Word document is missing source pages or editable extracted text.");
         }
         if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
-          title: "PDF converted to editable Word!",
-          detail: pages.length + " source pages are preserved as full-page backgrounds, including vector artwork, logos and page graphics. Extracted text and detected tables are also included as editable Word content; individual background artwork is image-based, and scanned-page OCR may still require OCR processing.",
+          title: "PDF converted to Word!",
+          detail: pages.length + " original pages are embedded as normal inline images (not floating objects), followed by an editable Arabic/English text transcript organized by source page. Page appearance is preserved; text can be edited in the transcript section.",
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
-          downloadLabel: "Download editable Word document",
+          downloadLabel: "Download Word document",
           anotherLabel: "Convert another PDF"
         });
       } else if (name === "PDF to PNG") {
