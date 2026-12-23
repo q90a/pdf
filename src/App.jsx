@@ -1804,16 +1804,38 @@ function App() {
     setMergeResult(null);
   }
 
-  function downloadBlob(blob, filename) {
+  async function downloadBlob(blob, filename) {
     if (!blob) return;
+    // iOS Safari handles generated Office files more reliably through the
+    // native share sheet, where the user can choose Save to Files or Word.
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isIOS && typeof navigator.share === "function" && typeof File === "function") {
+      try {
+        const file = new File([blob], filename, {
+          type: blob.type || "application/octet-stream",
+          lastModified: Date.now()
+        });
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: filename });
+          return;
+        }
+      } catch (error) {
+        // A user-cancelled share is intentional; do not launch a second download.
+        if (error && error.name === "AbortError") return;
+        console.warn("Native file sharing unavailable; using browser download.", error);
+      }
+    }
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
     link.download = filename;
+    link.style.display = "none";
     document.body.appendChild(link);
     link.click();
     link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    // Keep the object URL alive long enough for Safari to consume the file.
+    window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
   }
 
   function downloadSplitFile(file) {
@@ -3364,13 +3386,19 @@ function App() {
           }
 
           const pageLines = lines.map(line => {
-            line.items.sort((a, b) => a.x - b.x);
+            const rawText = line.items.map(item => item.str).join("");
+            const rtl = /[\u0590-\u08FF]/.test(rawText);
+            // PDF.js reports visual coordinates. Arabic runs must be assembled
+            // from right to left; Latin-only lines remain left to right.
+            line.items.sort((a, b) => rtl ? b.x - a.x : a.x - b.x);
             const runs = [];
             let previous = null;
             for (const item of line.items) {
-              let value = item.str;
+              const value = item.str;
               if (previous) {
-                const gap = item.x - (previous.x + previous.width);
+                const gap = rtl
+                  ? previous.x - (item.x + item.width)
+                  : item.x - (previous.x + previous.width);
                 if (gap > Math.max(2, item.fontSize * 0.22) && !/^\\s/.test(value) && !/\\s$/.test(previous.str)) runs.push({ str: " ", fontSize: item.fontSize });
               }
               runs.push(item);
@@ -3378,7 +3406,7 @@ function App() {
             }
             const text = runs.map(run => run.str).join("");
             extractedCharacters += text.length;
-            return { runs, text, y: line.y, x: line.items.length ? Math.min(...line.items.map(item => item.x)) : 0, fontSize: line.items.reduce((sum, item) => sum + item.fontSize, 0) / Math.max(1, line.items.length), sourceItems: line.items };
+            return { runs, text, rtl, y: line.y, x: line.items.length ? Math.min(...line.items.map(item => item.x)) : 0, fontSize: line.items.reduce((sum, item) => sum + item.fontSize, 0) / Math.max(1, line.items.length), sourceItems: line.items };
           }).filter(line => line.text.trim());
 
           // Repeated text-column anchors are reconstructed as native Word tables.
@@ -3417,7 +3445,7 @@ function App() {
             ? Math.max(0, pageHeight - line.y - line.fontSize)
             : Math.max(0, previousY - line.y - line.fontSize);
           const beforeTwips = Math.max(0, Math.min(30000, Math.round(topGap * 20)));
-          const leftTwips = Math.max(0, Math.min(20000, Math.round(line.x * 20)));
+          const leftTwips = rtl ? 0 : Math.max(0, Math.min(20000, Math.round(line.x * 20)));
           const lineTwips = Math.max(120, Math.min(2400, Math.round((line.fontSize || averageSize) * 20)));
           const paragraphProperties = '<w:spacing w:before="' + beforeTwips + '" w:after="0" w:line="' + lineTwips + '" w:lineRule="exact"/>' +
             '<w:ind w:left="' + leftTwips + '" w:right="0"/>' +
