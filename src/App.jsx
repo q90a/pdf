@@ -3285,7 +3285,9 @@ function App() {
               width: Number(item.width) || 0,
               fontSize,
               bold: /bold|black|heavy|demi/i.test(String(item.fontName || "")),
-              italic: /italic|oblique/i.test(String(item.fontName || ""))
+              italic: /italic|oblique/i.test(String(item.fontName || "")),
+              fontName: String(item.fontName || ""),
+              height: Number(item.height) || fontSize
             });
           }
 
@@ -3411,8 +3413,8 @@ function App() {
                 const rtlCell = /[\\u0590-\\u08FF]/.test(item.str);
                 const size = Math.max(12, Math.min(96, Math.round(item.fontSize * 2)));
                 const run = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="' + size + '"/>' +
-                  (/bold|black|heavy|demi/i.test(String(item.fontName || "")) ? '<w:b/>' : '') +
-                  (/italic|oblique/i.test(String(item.fontName || "")) ? '<w:i/>' : '') +
+                  (item.bold ? '<w:b/><w:bCs/>' : '') +
+                  (item.italic ? '<w:i/><w:iCs/>' : '') +
                   (rtlCell ? '<w:rtl/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(item.str) + '</w:t></w:r>';
                 return '<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:pPr>' + (rtlCell ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>') + '</w:pPr>' + run + '</w:p></w:tc>';
               }).join('') + '</w:tr>').join('');
@@ -3473,7 +3475,7 @@ function App() {
         if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
           title: "PDF converted to editable Word!",
-          detail: 'The document has two sections: full-page visual copies of the PDF preserving logos, artwork, tables, and page design, followed by editable extracted text organized by source page. Edit text in the second section; visual copies remain unchanged.',
+          detail: 'The document includes full-page visual copies of the PDF and a separate editable section. Text is editable, and some aligned text regions are reconstructed as native Word tables. The table detector is heuristic; logos, graphics, and complex layouts remain preserved in the visual copies rather than independently editable.',
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
           downloadLabel: "Download editable Word document",
