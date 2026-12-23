@@ -4078,8 +4078,8 @@ function App() {
             <div className="upload-icon">
               {React.createElement(selectedTool.icon, { size: 36 })}
             </div>
-            <h2>{selectedTool.name}</h2>
-            <p>{selectedTool.desc}</p>
+            <h2>{getToolText(selectedTool, "name")}</h2>
+            <p>{getToolText(selectedTool, "desc")}</p>
 
             <label className="upload-button">
               Choose PDF File
@@ -4153,7 +4153,7 @@ function App() {
             ) : (
               <div className="coming-soon-panel">
                 <div className="upload-icon">{React.createElement(selectedTool.icon, { size: 36 })}</div>
-                <h2>{selectedTool.name}</h2>
+                <h2>{getToolText(selectedTool, "name")}</h2>
                 <p>This tool is being prepared. It will appear here when processing is ready.</p>
               </div>
             )}
