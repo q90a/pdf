@@ -3781,6 +3781,13 @@ function App() {
     window.history.pushState({}, "", "/tools/" + slug);
     setToolPageSlug(slug);
     setSelectedTool(tool);
+    // Keep the standalone OCR TXT result out of the PDF-to-Word workflow.
+    // The OCR tool has its own result panel and must never appear beside a DOCX result.
+    if (tool.name === "PDF to Word") {
+      setOcrFile(null);
+      setOcrResult(null);
+      setOcrError("");
+    }
     setNewToolFile(null);
     setNewToolResult(null);
     setNewToolError("");
