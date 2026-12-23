@@ -1313,6 +1313,42 @@ function App() {
     toolCatalogTranslations["العربية"]["Unlock PDF"][0] = "إلغاء قفل PDF";
   }
 
+  const accessibilityUiKeys = [
+    "Close language menu", "Select language", "Close menu",
+    "Example: 1,3,5-8", "Original page", "Remove"
+  ];
+  const accessibilityUiTranslations = {
+    "Español": ["Cerrar el menú de idiomas","Seleccionar idioma","Cerrar menú","Ejemplo: 1,3,5-8","Página original","Eliminar"],
+    "Français": ["Fermer le menu des langues","Sélectionner la langue","Fermer le menu","Exemple : 1,3,5-8","Page d’origine","Supprimer"],
+    "Deutsch": ["Sprachmenü schließen","Sprache auswählen","Menü schließen","Beispiel: 1,3,5-8","Originalseite","Entfernen"],
+    "Italiano": ["Chiudi il menu delle lingue","Seleziona lingua","Chiudi menu","Esempio: 1,3,5-8","Pagina originale","Rimuovi"],
+    "Português": ["Fechar o menu de idiomas","Selecionar idioma","Fechar menu","Exemplo: 1,3,5-8","Página original","Remover"],
+    "العربية": ["إغلاق قائمة اللغات","اختيار اللغة","إغلاق القائمة","مثال: 1,3,5-8","الصفحة الأصلية","إزالة"],
+    "日本語": ["言語メニューを閉じる","言語を選択","メニューを閉じる","例: 1,3,5-8","元のページ","削除"],
+    "Русский": ["Закрыть меню языков","Выбрать язык","Закрыть меню","Пример: 1,3,5-8","Исходная страница","Удалить"],
+    "한국어": ["언어 메뉴 닫기","언어 선택","메뉴 닫기","예: 1,3,5-8","원본 페이지","제거"],
+    "中文 (简体)": ["关闭语言菜单","选择语言","关闭菜单","示例：1,3,5-8","原始页面","移除"],
+    "中文 (繁體)": ["關閉語言選單","選擇語言","關閉選單","範例：1,3,5-8","原始頁面","移除"],
+    "Български": ["Затвори менюто за езици","Избери език","Затвори менюто","Пример: 1,3,5-8","Оригинална страница","Премахни"],
+    "Català": ["Tanca el menú d’idiomes","Selecciona l’idioma","Tanca el menú","Exemple: 1,3,5-8","Pàgina original","Elimina"],
+    "Nederlands": ["Taalmenu sluiten","Taal selecteren","Menu sluiten","Voorbeeld: 1,3,5-8","Originele pagina","Verwijderen"],
+    "Ελληνικά": ["Κλείσιμο μενού γλωσσών","Επιλογή γλώσσας","Κλείσιμο μενού","Παράδειγμα: 1,3,5-8","Αρχική σελίδα","Αφαίρεση"],
+    "हिन्दी": ["भाषा मेनू बंद करें","भाषा चुनें","मेनू बंद करें","उदाहरण: 1,3,5-8","मूल पेज","हटाएँ"],
+    "Bahasa Indonesia": ["Tutup menu bahasa","Pilih bahasa","Tutup menu","Contoh: 1,3,5-8","Halaman asli","Hapus"],
+    "Bahasa Melayu": ["Tutup menu bahasa","Pilih bahasa","Tutup menu","Contoh: 1,3,5-8","Halaman asal","Buang"],
+    "Polski": ["Zamknij menu języków","Wybierz język","Zamknij menu","Przykład: 1,3,5-8","Oryginalna strona","Usuń"],
+    "Svenska": ["Stäng språkmenyn","Välj språk","Stäng menyn","Exempel: 1,3,5-8","Originalsida","Ta bort"],
+    "ภาษาไทย": ["ปิดเมนูภาษา","เลือกภาษา","ปิดเมนู","ตัวอย่าง: 1,3,5-8","หน้าเดิม","นำออก"],
+    "Türkçe": ["Dil menüsünü kapat","Dil seçin","Menüyü kapat","Örnek: 1,3,5-8","Orijinal sayfa","Kaldır"],
+    "Українська": ["Закрити меню мов","Вибрати мову","Закрити меню","Приклад: 1,3,5-8","Оригінальна сторінка","Видалити"],
+    "Tiếng Việt": ["Đóng menu ngôn ngữ","Chọn ngôn ngữ","Đóng menu","Ví dụ: 1,3,5-8","Trang gốc","Xóa"],
+    "Kiswahili": ["Funga menyu ya lugha","Chagua lugha","Funga menyu","Mfano: 1,3,5-8","Ukurasa wa asili","Ondoa"]
+  };
+  Object.entries(accessibilityUiTranslations).forEach(([language, values]) => {
+    const dictionary = siteChromeTranslations[language] || (siteChromeTranslations[language] = {});
+    accessibilityUiKeys.forEach((key, index) => { dictionary[key] = values[index]; });
+  });
+
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}), ...(toolCategoryTranslations[selectedLanguage] || {}), ...(homepageChromeTranslations[selectedLanguage] || {}), ...(extraChromeTranslations[selectedLanguage] || {}), ...(toolStatusTranslations[selectedLanguage] || {}), ...(toolFormTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
@@ -1525,7 +1561,17 @@ function App() {
           }
           if (el.dataset[dataKey] == null) el.dataset[dataKey] = current;
           const original = el.dataset[dataKey];
-          const nextValue = activeTranslations[original] || original;
+          let translatedAttribute = activeTranslations[original];
+          if (!translatedAttribute) {
+            const removableFile = original.match(/^Remove (.+)$/);
+            const originalPage = original.match(/^Original page (.+)$/);
+            if (removableFile && activeTranslations["Remove"]) {
+              translatedAttribute = `${activeTranslations["Remove"]} ${removableFile[1]}`;
+            } else if (originalPage && activeTranslations["Original page"]) {
+              translatedAttribute = `${activeTranslations["Original page"]} ${originalPage[1]}`;
+            }
+          }
+          const nextValue = translatedAttribute || original;
           if (current !== nextValue) el.setAttribute(attr, nextValue);
           el.dataset[lastKey] = nextValue;
         });
