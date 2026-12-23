@@ -972,7 +972,7 @@ a:focus-visible {
 @media (max-width: 640px) {
   .tool-page-toolbar { width: calc(100% - 24px); margin: 14px auto 4px; padding: 16px; flex-wrap: wrap; gap: 12px; }
   .tool-page-toolbar > div { order: 2; flex-basis: 100%; }
-  .tool-page-status { margin-left: auto; }
+  .tool-page-status { margin-inline-start: auto; }
   .tool-page-mode main > .upload-box, .tool-page-mode main > .organize-box, .tool-page-mode main > .new-tool-workspace { width: calc(100% - 24px); }
 }
 
@@ -1359,6 +1359,7 @@ html[dir="rtl"] .tool-card { align-items: flex-end !important; text-align: right
 html[dir="rtl"] .tool-card h3,
 html[dir="rtl"] .tool-card p { text-align: right; }
 html[dir="rtl"] .tools-search input { text-align: right; }
+html[dir="rtl"] .tool-page-toolbar { text-align: right; }
 html[dir="rtl"] .language-dropdown { right: auto; left: 0; }
 html[dir="rtl"] .language-option { text-align: right; }
 html[dir="rtl"] .footer-bottom { direction: rtl; }
