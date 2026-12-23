@@ -3344,24 +3344,61 @@ function App() {
           return '<w:p><w:pPr>' + paragraphProperties + '</w:pPr>' + runs + '</w:p>';
         };
 
-        const bodyParts = [];
+        // Preserve every visual element in the original pages, then provide a
+        // separate editable text section instead of sacrificing either requirement.
+        const zip = new JSZip();
+        const wordFolder = zip.folder("word");
+        const mediaFolder = wordFolder.folder("media");
+        const imageRelationships = [];
+        const visualPageParts = [];
+        for (let index = 0; index < pages.length; index++) {
+          const page = await pdf.getPage(index + 1);
+          const viewport = page.getViewport({ scale: 2 });
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          const context = canvas.getContext("2d", { alpha: false });
+          if (!context) throw new Error("Your browser could not create a page image.");
+          context.fillStyle = "#ffffff";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: context, viewport }).promise;
+          const blob = await new Promise((resolve, reject) => canvas.toBlob(
+            value => value ? resolve(value) : reject(new Error("Could not render page " + (index + 1) + ".")),
+            "image/png"
+          ));
+          const imageName = "page-" + (index + 1) + ".png";
+          mediaFolder.file(imageName, new Uint8Array(await blob.arrayBuffer()));
+          const relId = "rIdPageImage" + (index + 1);
+          imageRelationships.push('<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + imageName + '"/>');
+          const cx = Math.round(pages[index].width * 12700);
+          const cy = Math.round(pages[index].height * 12700);
+          visualPageParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + (index + 1) + '" name="Original PDF page ' + (index + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (index + 1) + '" name="' + imageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+          if (index < pages.length - 1) visualPageParts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+          canvas.width = 0;
+          canvas.height = 0;
+          page.cleanup();
+        }
+        const editableParts = [
+          '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>Editable text version</w:t></w:r></w:p>',
+          '<w:p><w:r><w:t>The following pages contain editable text extracted from the original PDF. The visual copy is in the first section.</w:t></w:r></w:p>'
+        ];
         pages.forEach((page, index) => {
+          editableParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>Page ' + (index + 1) + ' — editable text</w:t></w:r></w:p>');
           let previousY = null;
           for (const line of page.lines) {
-            bodyParts.push(makeParagraph(line, page.height, previousY));
+            editableParts.push(makeParagraph(line, page.height, previousY));
             previousY = line.y;
           }
-          if (index < pages.length - 1) bodyParts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
         });
         const pageWidthTwips = Math.max(7200, Math.round(firstPageWidth * 20));
         const pageHeightTwips = Math.max(7200, Math.round(firstPageHeight * 20));
         const orientation = pageWidthTwips > pageHeightTwips ? ' w:orient="landscape"' : "";
-        const zip = new JSZip();
         zip.file("[Content_Types].xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
           '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Default Extension="png" ContentType="image/png"/>' +
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
           '</Types>'
@@ -3372,25 +3409,24 @@ function App() {
           '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
           '</Relationships>'
         );
-        zip.folder("word").file("document.xml",
+        wordFolder.file("document.xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-          '<w:body>' + bodyParts.join("") +
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+          '<w:body>' + visualPageParts.join("") + editableParts.join("") +
           '<w:sectPr><w:pgSz w:w="' + pageWidthTwips + '" w:h="' + pageHeightTwips + '"' + orientation + '/>' +
           '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/>' +
           '</w:sectPr></w:body></w:document>'
         );
-        zip.folder("word").file("styles.xml",
+        wordFolder.file("styles.xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-          '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>' +
-          '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr>' +
-          '</w:style></w:styles>'
+          '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr></w:style></w:styles>'
         );
-        zip.folder("word").folder("_rels").file("document.xml.rels",
+        wordFolder.folder("_rels").file("document.xml.rels",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          imageRelationships.join("") +
           '</Relationships>'
         );
         const output = await zip.generateAsync({
@@ -3401,7 +3437,7 @@ function App() {
         if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
           title: "PDF converted to editable Word!",
-          detail: 'Created editable text with page-sized layout, source-based horizontal indentation and vertical spacing, approximate font sizes, bold/italic styling, and RTL paragraph direction. Non-text artwork, logos, and complex table borders are not recreated and may need manual adjustment.',
+          detail: 'The document has two sections: full-page visual copies of the PDF preserving logos, artwork, tables, and page design, followed by editable extracted text organized by source page. Edit text in the second section; visual copies remain unchanged.',
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
           downloadLabel: "Download editable Word document",
