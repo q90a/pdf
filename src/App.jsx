@@ -3415,7 +3415,7 @@ function App() {
             const imageKey = pageIndex + ":" + imageId; if (seenImageKeys.has(imageKey)) continue; seenImageKeys.add(imageKey);
             try {
               const imageObject = await new Promise((resolve, reject) => {
-                try { const value = page.objs.get(imageId); if (value) resolve(value); else page.objs.get(imageId, item => item ? resolve(item) : reject(new Error("Image object unavailable"))); }
+                try { page.objs.get(imageId, item => item ? resolve(item) : reject(new Error("Image object unavailable"))); }
                 catch (error) { reject(error); }
               });
               const imageWidth = Number(imageObject.width) || Number(imageObject.bitmap && imageObject.bitmap.width) || 0;
