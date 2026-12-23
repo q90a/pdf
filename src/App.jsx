@@ -1349,6 +1349,43 @@ function App() {
     accessibilityUiKeys.forEach((key, index) => { dictionary[key] = values[index]; });
   });
 
+  // Complete seven tool-form labels that were still missing from 20 locales.
+  const remainingToolFormKeys = [
+    "Pages to extract",
+    "Enter page numbers or ranges separated by commas.",
+    "Pages to rotate",
+    "Rotation angle",
+    "90° clockwise",
+    "270° clockwise",
+    "Choose Images"
+  ];
+  const remainingToolFormTranslations = {
+    "العربية": ["الصفحات المراد استخراجها","أدخل أرقام الصفحات أو نطاقاتها مفصولة بفواصل.","الصفحات المراد تدويرها","زاوية التدوير","90° مع عقارب الساعة","270° مع عقارب الساعة","اختيار الصور"],
+    "日本語": ["抽出するページ","ページ番号または範囲をカンマで区切って入力してください。","回転するページ","回転角度","時計回りに90°","時計回りに270°","画像を選択"],
+    "Русский": ["Страницы для извлечения","Введите номера страниц или диапазоны через запятую.","Страницы для поворота","Угол поворота","90° по часовой стрелке","270° по часовой стрелке","Выбрать изображения"],
+    "한국어": ["추출할 페이지","페이지 번호 또는 범위를 쉼표로 구분하여 입력하세요.","회전할 페이지","회전 각도","시계 방향 90°","시계 방향 270°","이미지 선택"],
+    "中文 (简体)": ["要提取的页面","输入以逗号分隔的页码或页码范围。","要旋转的页面","旋转角度","顺时针旋转 90°","顺时针旋转 270°","选择图片"],
+    "中文 (繁體)": ["要擷取的頁面","輸入以逗號分隔的頁碼或頁碼範圍。","要旋轉的頁面","旋轉角度","順時針旋轉 90°","順時針旋轉 270°","選擇圖片"],
+    "Български": ["Страници за извличане","Въведете номера или диапазони на страници, разделени със запетаи.","Страници за завъртане","Ъгъл на завъртане","90° по часовниковата стрелка","270° по часовниковата стрелка","Изберете изображения"],
+    "Català": ["Pàgines per extreure","Introdueix els números o intervals de pàgina separats per comes.","Pàgines per girar","Angle de gir","90° en sentit horari","270° en sentit horari","Selecciona imatges"],
+    "Nederlands": ["Te extraheren pagina's","Voer paginanummers of paginabereiken in, gescheiden door komma's.","Te draaien pagina's","Draaihoek","90° met de klok mee","270° met de klok mee","Afbeeldingen kiezen"],
+    "Ελληνικά": ["Σελίδες προς εξαγωγή","Εισαγάγετε αριθμούς ή εύρη σελίδων διαχωρισμένα με κόμμα.","Σελίδες προς περιστροφή","Γωνία περιστροφής","90° δεξιόστροφα","270° δεξιόστροφα","Επιλογή εικόνων"],
+    "हिन्दी": ["निकालने के लिए पेज","कॉमा से अलग किए गए पेज नंबर या पेज रेंज दर्ज करें।","घुमाने के लिए पेज","घुमाने का कोण","90° दक्षिणावर्त","270° दक्षिणावर्त","इमेज चुनें"],
+    "Bahasa Indonesia": ["Halaman yang diekstrak","Masukkan nomor atau rentang halaman yang dipisahkan dengan koma.","Halaman yang diputar","Sudut rotasi","90° searah jarum jam","270° searah jarum jam","Pilih Gambar"],
+    "Bahasa Melayu": ["Halaman untuk diekstrak","Masukkan nombor atau julat halaman yang dipisahkan dengan koma.","Halaman untuk diputar","Sudut putaran","90° mengikut arah jam","270° mengikut arah jam","Pilih Imej"],
+    "Polski": ["Strony do wyodrębnienia","Wpisz numery lub zakresy stron oddzielone przecinkami.","Strony do obrócenia","Kąt obrotu","90° zgodnie z ruchem wskazówek zegara","270° zgodnie z ruchem wskazówek zegara","Wybierz obrazy"],
+    "Svenska": ["Sidor att extrahera","Ange sidnummer eller sidintervall separerade med kommatecken.","Sidor att rotera","Rotationsvinkel","90° medurs","270° medurs","Välj bilder"],
+    "ภาษาไทย": ["หน้าที่ต้องการแยก","ป้อนหมายเลขหน้าหรือช่วงหน้าโดยคั่นด้วยเครื่องหมายจุลภาค","หน้าที่ต้องการหมุน","มุมการหมุน","หมุนตามเข็มนาฬิกา 90°","หมุนตามเข็มนาฬิกา 270°","เลือกรูปภาพ"],
+    "Türkçe": ["Çıkarılacak sayfalar","Sayfa numaralarını veya aralıklarını virgülle ayırarak girin.","Döndürülecek sayfalar","Döndürme açısı","Saat yönünde 90°","Saat yönünde 270°","Görselleri Seç"],
+    "Українська": ["Сторінки для вилучення","Введіть номери сторінок або діапазони, розділяючи їх комами.","Сторінки для повороту","Кут повороту","90° за годинниковою стрілкою","270° за годинниковою стрілкою","Вибрати зображення"],
+    "Tiếng Việt": ["Các trang cần trích xuất","Nhập số trang hoặc phạm vi trang, cách nhau bằng dấu phẩy.","Các trang cần xoay","Góc xoay","90° theo chiều kim đồng hồ","270° theo chiều kim đồng hồ","Chọn hình ảnh"],
+    "Kiswahili": ["Kurasa za kutoa","Weka nambari au safu za kurasa zikitenganishwa kwa koma.","Kurasa za kuzungusha","Pembe ya mzunguko","90° kisaa","270° kisaa","Chagua Picha"]
+  };
+  Object.entries(remainingToolFormTranslations).forEach(([language, values]) => {
+    const dictionary = toolFormTranslations[language] || (toolFormTranslations[language] = {});
+    remainingToolFormKeys.forEach((key, index) => { dictionary[key] = values[index]; });
+  });
+
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}), ...(toolCategoryTranslations[selectedLanguage] || {}), ...(homepageChromeTranslations[selectedLanguage] || {}), ...(extraChromeTranslations[selectedLanguage] || {}), ...(toolStatusTranslations[selectedLanguage] || {}), ...(toolFormTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
