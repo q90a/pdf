@@ -3371,6 +3371,7 @@ function App() {
         const mediaFolder = wordFolder.folder("media");
         const imageRelationships = [];
         const visualPageParts = [];
+        let renderedPageImageCount = 0;
         for (let index = 0; index < pages.length; index++) {
           const page = await pdf.getPage(index + 1);
           const viewport = page.getViewport({ scale: 2 });
@@ -3387,7 +3388,10 @@ function App() {
             "image/png"
           ));
           const imageName = "page-" + (index + 1) + ".png";
-          mediaFolder.file(imageName, new Uint8Array(await blob.arrayBuffer()));
+          const pageImageBytes = new Uint8Array(await blob.arrayBuffer());
+          if (pageImageBytes.length < 100) throw new Error("Rendered page " + (index + 1) + " is empty.");
+          mediaFolder.file(imageName, pageImageBytes);
+          renderedPageImageCount++;
           const relId = "rIdPageImage" + (index + 1);
           imageRelationships.push('<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + imageName + '"/>');
           const cx = Math.round(pages[index].width * 12700);
@@ -3586,10 +3590,14 @@ function App() {
           mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           compression: "DEFLATE"
         });
+        const packagedPageImages = Object.keys(zip.files).filter(path => /^word\/media\/page-\d+\.png$/.test(path)).length;
+        if (renderedPageImageCount !== pages.length || packagedPageImages !== pages.length) {
+          throw new Error("The Word file is missing one or more original page images. Please try again.");
+        }
         if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
           title: "PDF converted to editable Word!",
-          detail: 'The document includes full-page visual copies and a separate editable text section. Axis-aligned embedded raster images are reinserted as movable Word pictures at page-relative positions estimated from the PDF graphics transform. Rotated or sheared images are listed separately. Some aligned text regions may be reconstructed as native Word tables using a heuristic detector; vector shapes are not yet independently reconstructed.',
+          detail: "Original page images embedded: " + packagedPageImages + "/" + pages.length + ". The first section preserves each page visually; the following section contains editable extracted text and reconstructed tables where detected. Extracted PDF raster images are also added as separate Word pictures when available. Vector shapes are preserved in the page images but are not yet independently editable.",
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
           downloadLabel: "Download editable Word document",
