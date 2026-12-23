@@ -3610,7 +3610,7 @@ function App() {
         if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
           title: "PDF converted to Word!",
-          detail: pages.length + " original pages are embedded as normal inline images (not floating objects), followed by an editable Arabic/English text transcript organized by source page. Page appearance is preserved; text can be edited in the transcript section.",
+          detail: pages.length + " original pages and their editable Arabic/English text are included together in this single Word (.docx) file. No separate TXT file is created.",
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
           downloadLabel: "Download Word document",
