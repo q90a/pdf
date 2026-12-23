@@ -4555,7 +4555,7 @@ function App() {
         <section className="upload-box" id="ocr">
           <div className="upload-icon"><Search size={36} /></div>
           <h2>OCR PDF</h2>
-          <p>Recognize text in scanned PDF pages and download it as a text file.</p>
+          <p>Separate OCR tool: extracts recognized text into a .txt file. It does not run during PDF to Word conversion. To get one Word file only, use the PDF to Word tool.</p>
 
           <label className="upload-button">
             Choose a PDF file
