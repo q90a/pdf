@@ -3307,8 +3307,12 @@ function App() {
             if (!ocrContext) throw new Error("Your browser could not create an OCR canvas for page " + pageNumber + ".");
             await page.render({ canvasContext: ocrContext, viewport: ocrViewport }).promise;
             const recognition = await wordOcrWorker.recognize(ocrCanvas);
+            // Do not discard readable Arabic tokens solely because Tesseract
+            // assigned them a low confidence score on older scanned print.
             const words = (recognition.data.words || []).filter(word =>
-              word.text && word.text.trim() && word.confidence >= 25 && word.bbox
+              word.text && word.text.trim() && word.bbox &&
+              Number.isFinite(word.bbox.x0) && Number.isFinite(word.bbox.y0) &&
+              Number.isFinite(word.bbox.x1) && Number.isFinite(word.bbox.y1)
             );
             const ocrLines = [];
             for (const word of words) {
@@ -3331,8 +3335,30 @@ function App() {
                 height: fontSize
               });
             }
+
+            // Fallback for OCR engines that return text but omit word boxes.
+            if (!ocrLines.length && recognition.data.text && recognition.data.text.trim()) {
+              const textLines = recognition.data.text.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+              const usableLines = textLines.filter(value => !/^[-_=|.\\s]+$/.test(value));
+              const lineHeight = Math.max(10, Math.min(28, viewport.height / Math.max(usableLines.length + 2, 3)));
+              usableLines.forEach((value, index) => {
+                ocrLines.push({
+                  y: Math.max(0, viewport.height - (index + 1) * lineHeight * 1.6),
+                  items: [{
+                    str: value,
+                    x: 18,
+                    width: Math.max(0, viewport.width - 36),
+                    fontSize: lineHeight,
+                    bold: false,
+                    italic: false,
+                    fontName: "OCR",
+                    height: lineHeight
+                  }]
+                });
+              });
+            }
             lines.push(...ocrLines);
-            wordOcrPageCount++;
+            if (ocrLines.length) wordOcrPageCount++;
             ocrCanvas.width = 0;
             ocrCanvas.height = 0;
           }
