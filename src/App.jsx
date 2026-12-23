@@ -1289,6 +1289,47 @@ function App() {
           const pageNumber = key.match(/^Processing page (\d+)\.\.\.$/)?.[1];
           translated = activeTranslations["Processing page"] ? `${activeTranslations["Processing page"]} ${pageNumber}...` : undefined;
         }
+        if (!translated) {
+          const dynamicPatterns = {
+            "Español": [
+              [/^Merge error: (.*)$/, "Error al combinar: $1"],
+              [/^Conversion error: (.*)$/, "Error de conversión: $1"],
+              [/^Processed (\\d+) page\\(s\\)\\.$/, "Se procesaron $1 páginas."],
+              [/^(\\d+) files merged successfully\\.$/, "Se combinaron correctamente $1 archivos."]
+            ],
+            "Français": [
+              [/^Merge error: (.*)$/, "Erreur de fusion : $1"],
+              [/^Conversion error: (.*)$/, "Erreur de conversion : $1"],
+              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 pages traitées."],
+              [/^(\\d+) files merged successfully\\.$/, "$1 fichiers fusionnés avec succès."]
+            ],
+            "Deutsch": [
+              [/^Merge error: (.*)$/, "Fehler beim Zusammenführen: $1"],
+              [/^Conversion error: (.*)$/, "Konvertierungsfehler: $1"],
+              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 Seiten verarbeitet."],
+              [/^(\\d+) files merged successfully\\.$/, "$1 Dateien erfolgreich zusammengeführt."]
+            ],
+            "Italiano": [
+              [/^Merge error: (.*)$/, "Errore di unione: $1"],
+              [/^Conversion error: (.*)$/, "Errore di conversione: $1"],
+              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 pagine elaborate."],
+              [/^(\\d+) files merged successfully\\.$/, "$1 file uniti correttamente."]
+            ],
+            "Português": [
+              [/^Merge error: (.*)$/, "Erro ao mesclar: $1"],
+              [/^Conversion error: (.*)$/, "Erro de conversão: $1"],
+              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 páginas processadas."],
+              [/^(\\d+) files merged successfully\\.$/, "$1 arquivos mesclados com sucesso."]
+            ]
+          };
+          for (const [pattern, template] of dynamicPatterns[selectedLanguage] || []) {
+            const match = key.match(pattern);
+            if (match) {
+              translated = template.replace(/\\$(\\d+)/g, (_, index) => match[Number(index)] || "");
+              break;
+            }
+          }
+        }
         const start = original.match(/^\\s*/)?.[0] || "";
         const end = original.match(/\\s*$/)?.[0] || "";
         const nextValue = translated ? start + translated + end : original;
