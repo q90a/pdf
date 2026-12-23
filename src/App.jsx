@@ -3428,11 +3428,10 @@ function App() {
         // logos/photos and can misplace rotated or clipped images.
         const editableParts = [];
         pages.forEach((page, index) => {
-          editableParts.push(pageBackgroundParts[index]);
+          // Start each page before adding its anchored background. Otherwise Word
+          // may attach the page-N background to the preceding page.
           if (index > 0) editableParts.push('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:t></w:t></w:r></w:p>');
-          if (positionedImageParts[index] && positionedImageParts[index].length) {
-            editableParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>' + positionedImageParts[index].join("") + '</w:p>');
-          }
+          editableParts.push(pageBackgroundParts[index]);
           let previousY = null;
           let lineIndex = 0;
           while (lineIndex < page.lines.length) {
