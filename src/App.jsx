@@ -1240,6 +1240,240 @@ function App() {
     supplementalUiKeys.forEach((key, index) => { dictionary[key] = entries[index]; });
   });
 
+  
+const toolCategoryKeys = ["All","Workflows","Optimize PDF","Convert PDF","Edit PDF","PDF Security","PDF Intelligence"];
+const toolCategoryTranslations = {
+  "Español": [
+    "Todas",
+    "Flujos de trabajo",
+    "Optimizar PDF",
+    "Convertir PDF",
+    "Editar PDF",
+    "Seguridad PDF",
+    "Inteligencia PDF"
+  ],
+  "Français": [
+    "Tout",
+    "Flux de travail",
+    "Optimiser PDF",
+    "Convertir PDF",
+    "Modifier PDF",
+    "Sécurité PDF",
+    "Intelligence PDF"
+  ],
+  "Deutsch": [
+    "Alle",
+    "Arbeitsabläufe",
+    "PDF optimieren",
+    "PDF konvertieren",
+    "PDF bearbeiten",
+    "PDF-Sicherheit",
+    "PDF-Intelligenz"
+  ],
+  "Italiano": [
+    "Tutti",
+    "Flussi di lavoro",
+    "Ottimizza PDF",
+    "Converti PDF",
+    "Modifica PDF",
+    "Sicurezza PDF",
+    "Intelligenza PDF"
+  ],
+  "Português": [
+    "Todos",
+    "Fluxos de trabalho",
+    "Otimizar PDF",
+    "Converter PDF",
+    "Editar PDF",
+    "Segurança de PDF",
+    "Inteligência de PDF"
+  ],
+  "العربية": [
+    "الكل",
+    "سير العمل",
+    "تحسين PDF",
+    "تحويل PDF",
+    "تعديل PDF",
+    "أمان PDF",
+    "ذكاء PDF"
+  ],
+  "日本語": [
+    "すべて",
+    "ワークフロー",
+    "PDFを最適化",
+    "PDFを変換",
+    "PDFを編集",
+    "PDFのセキュリティ",
+    "PDFインテリジェンス"
+  ],
+  "Русский": [
+    "Все",
+    "Рабочие процессы",
+    "Оптимизация PDF",
+    "Конвертация PDF",
+    "Редактирование PDF",
+    "Защита PDF",
+    "Интеллект PDF"
+  ],
+  "한국어": [
+    "전체",
+    "워크플로",
+    "PDF 최적화",
+    "PDF 변환",
+    "PDF 편집",
+    "PDF 보안",
+    "PDF 인텔리전스"
+  ],
+  "中文 (简体)": [
+    "全部",
+    "工作流程",
+    "优化 PDF",
+    "转换 PDF",
+    "编辑 PDF",
+    "PDF 安全",
+    "PDF 智能处理"
+  ],
+  "中文 (繁體)": [
+    "全部",
+    "工作流程",
+    "最佳化 PDF",
+    "轉換 PDF",
+    "編輯 PDF",
+    "PDF 安全",
+    "PDF 智慧處理"
+  ],
+  "Български": [
+    "Всички",
+    "Работни процеси",
+    "Оптимизиране на PDF",
+    "Конвертиране на PDF",
+    "Редактиране на PDF",
+    "Защита на PDF",
+    "PDF интелигентност"
+  ],
+  "Català": [
+    "Tots",
+    "Fluxos de treball",
+    "Optimitza PDF",
+    "Converteix PDF",
+    "Edita PDF",
+    "Seguretat PDF",
+    "Intel·ligència PDF"
+  ],
+  "Nederlands": [
+    "Alle",
+    "Werkstromen",
+    "PDF optimaliseren",
+    "PDF converteren",
+    "PDF bewerken",
+    "PDF-beveiliging",
+    "PDF-intelligentie"
+  ],
+  "Ελληνικά": [
+    "Όλα",
+    "Ροές εργασίας",
+    "Βελτιστοποίηση PDF",
+    "Μετατροπή PDF",
+    "Επεξεργασία PDF",
+    "Ασφάλεια PDF",
+    "Νοημοσύνη PDF"
+  ],
+  "हिन्दी": [
+    "सभी",
+    "वर्कफ़्लो",
+    "PDF अनुकूलित करें",
+    "PDF कनवर्ट करें",
+    "PDF संपादित करें",
+    "PDF सुरक्षा",
+    "PDF इंटेलिजेंस"
+  ],
+  "Bahasa Indonesia": [
+    "Semua",
+    "Alur kerja",
+    "Optimalkan PDF",
+    "Konversi PDF",
+    "Edit PDF",
+    "Keamanan PDF",
+    "Kecerdasan PDF"
+  ],
+  "Bahasa Melayu": [
+    "Semua",
+    "Aliran kerja",
+    "Optimumkan PDF",
+    "Tukar PDF",
+    "Edit PDF",
+    "Keselamatan PDF",
+    "Kecerdasan PDF"
+  ],
+  "Polski": [
+    "Wszystkie",
+    "Przepływy pracy",
+    "Optymalizuj PDF",
+    "Konwertuj PDF",
+    "Edytuj PDF",
+    "Bezpieczeństwo PDF",
+    "Inteligencja PDF"
+  ],
+  "Svenska": [
+    "Alla",
+    "Arbetsflöden",
+    "Optimera PDF",
+    "Konvertera PDF",
+    "Redigera PDF",
+    "PDF-säkerhet",
+    "PDF-intelligens"
+  ],
+  "ภาษาไทย": [
+    "ทั้งหมด",
+    "เวิร์กโฟลว์",
+    "ปรับ PDF ให้เหมาะสม",
+    "แปลง PDF",
+    "แก้ไข PDF",
+    "ความปลอดภัย PDF",
+    "ระบบอัจฉริยะ PDF"
+  ],
+  "Türkçe": [
+    "Tümü",
+    "İş akışları",
+    "PDF'yi optimize et",
+    "PDF'yi dönüştür",
+    "PDF'yi düzenle",
+    "PDF güvenliği",
+    "PDF zekâsı"
+  ],
+  "Українська": [
+    "Усі",
+    "Робочі процеси",
+    "Оптимізація PDF",
+    "Конвертація PDF",
+    "Редагування PDF",
+    "Безпека PDF",
+    "Інтелект PDF"
+  ],
+  "Tiếng Việt": [
+    "Tất cả",
+    "Quy trình làm việc",
+    "Tối ưu PDF",
+    "Chuyển đổi PDF",
+    "Chỉnh sửa PDF",
+    "Bảo mật PDF",
+    "Trí tuệ PDF"
+  ],
+  "Kiswahili": [
+    "Zote",
+    "Mitiririko ya kazi",
+    "Boresha PDF",
+    "Badilisha PDF",
+    "Hariri PDF",
+    "Usalama wa PDF",
+    "Akili ya PDF"
+  ]
+};
+Object.entries(toolCategoryTranslations).forEach(([language, values]) => {
+  const dictionary = translations[language] || (translations[language] = {});
+  toolCategoryKeys.forEach((key, index) => { dictionary[key] = values[index]; });
+});
+
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
