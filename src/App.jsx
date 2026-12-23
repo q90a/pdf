@@ -1320,126 +1320,126 @@ function App() {
               [/^Conversion error: (.*)$/, "Erro de conversão: $1"],
               [/^Processed (\d+) page\(s\)\.$/, "$1 páginas processadas."],
               [/^(\d+) files merged successfully\.$/, "$1 arquivos mesclados com sucesso."]
-            ]
+            ],
             "日本語": [
               [/^Merge error: (.*)$/, "結合エラー: $1"],
               [/^Conversion error: (.*)$/, "変換エラー: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 ページを処理しました。"],
-              [/^(\\d+) files merged successfully\\.$/, "$1 個のファイルを正常に結合しました。"]
+              [/^Processed (\d+) page\(s\)\.$/, "$1 ページを処理しました。"],
+              [/^(\d+) files merged successfully\.$/, "$1 個のファイルを正常に結合しました。"]
             ],
             "Русский": [
               [/^Merge error: (.*)$/, "Ошибка объединения: $1"],
               [/^Conversion error: (.*)$/, "Ошибка конвертации: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "Обработано страниц: $1."],
-              [/^(\\d+) files merged successfully\\.$/, "Успешно объединено файлов: $1."]
+              [/^Processed (\d+) page\(s\)\.$/, "Обработано страниц: $1."],
+              [/^(\d+) files merged successfully\.$/, "Успешно объединено файлов: $1."]
             ],
             "한국어": [
               [/^Merge error: (.*)$/, "병합 오류: $1"],
               [/^Conversion error: (.*)$/, "변환 오류: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1페이지 처리됨."],
-              [/^(\\d+) files merged successfully\\.$/, "파일 $1개를 성공적으로 병합했습니다."]
+              [/^Processed (\d+) page\(s\)\.$/, "$1페이지 처리됨."],
+              [/^(\d+) files merged successfully\.$/, "파일 $1개를 성공적으로 병합했습니다."]
             ],
             "中文 (简体)": [
               [/^Merge error: (.*)$/, "合并错误：$1"],
               [/^Conversion error: (.*)$/, "转换错误：$1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "已处理 $1 页。"],
-              [/^(\\d+) files merged successfully\\.$/, "已成功合并 $1 个文件。"]
+              [/^Processed (\d+) page\(s\)\.$/, "已处理 $1 页。"],
+              [/^(\d+) files merged successfully\.$/, "已成功合并 $1 个文件。"]
             ],
             "中文 (繁體)": [
               [/^Merge error: (.*)$/, "合併錯誤：$1"],
               [/^Conversion error: (.*)$/, "轉換錯誤：$1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "已處理 $1 頁。"],
-              [/^(\\d+) files merged successfully\\.$/, "已成功合併 $1 個檔案。"]
+              [/^Processed (\d+) page\(s\)\.$/, "已處理 $1 頁。"],
+              [/^(\d+) files merged successfully\.$/, "已成功合併 $1 個檔案。"]
             ],
             "العربية": [
               [/^Merge error: (.*)$/, "خطأ في الدمج: $1"],
               [/^Conversion error: (.*)$/, "خطأ في التحويل: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "تمت معالجة $1 صفحة."],
-              [/^(\\d+) files merged successfully\\.$/, "تم دمج $1 ملف بنجاح."]
+              [/^Processed (\d+) page\(s\)\.$/, "تمت معالجة $1 صفحة."],
+              [/^(\d+) files merged successfully\.$/, "تم دمج $1 ملف بنجاح."]
             ],
             "Български": [
               [/^Merge error: (.*)$/, "Грешка при обединяване: $1"],
               [/^Conversion error: (.*)$/, "Грешка при конвертиране: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "Обработени страници: $1."],
-              [/^(\\d+) files merged successfully\\.$/, "Успешно обединени файлове: $1."]
+              [/^Processed (\d+) page\(s\)\.$/, "Обработени страници: $1."],
+              [/^(\d+) files merged successfully\.$/, "Успешно обединени файлове: $1."]
             ],
             "Català": [
               [/^Merge error: (.*)$/, "Error en combinar: $1"],
               [/^Conversion error: (.*)$/, "Error de conversió: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "S'han processat $1 pàgines."],
-              [/^(\\d+) files merged successfully\\.$/, "S'han combinat correctament $1 fitxers."]
+              [/^Processed (\d+) page\(s\)\.$/, "S'han processat $1 pàgines."],
+              [/^(\d+) files merged successfully\.$/, "S'han combinat correctament $1 fitxers."]
             ],
             "Nederlands": [
               [/^Merge error: (.*)$/, "Fout bij samenvoegen: $1"],
               [/^Conversion error: (.*)$/, "Conversiefout: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 pagina's verwerkt."],
-              [/^(\\d+) files merged successfully\\.$/, "$1 bestanden succesvol samengevoegd."]
+              [/^Processed (\d+) page\(s\)\.$/, "$1 pagina's verwerkt."],
+              [/^(\d+) files merged successfully\.$/, "$1 bestanden succesvol samengevoegd."]
             ],
             "Ελληνικά": [
               [/^Merge error: (.*)$/, "Σφάλμα συγχώνευσης: $1"],
               [/^Conversion error: (.*)$/, "Σφάλμα μετατροπής: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "Υποβλήθηκαν σε επεξεργασία $1 σελίδες."],
-              [/^(\\d+) files merged successfully\\.$/, "Συγχωνεύτηκαν με επιτυχία $1 αρχεία."]
+              [/^Processed (\d+) page\(s\)\.$/, "Υποβλήθηκαν σε επεξεργασία $1 σελίδες."],
+              [/^(\d+) files merged successfully\.$/, "Συγχωνεύτηκαν με επιτυχία $1 αρχεία."]
             ],
             "हिन्दी": [
               [/^Merge error: (.*)$/, "मर्ज करने में त्रुटि: $1"],
               [/^Conversion error: (.*)$/, "कन्वर्ज़न त्रुटि: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 पेज प्रोसेस किए गए।"],
-              [/^(\\d+) files merged successfully\\.$/, "$1 फ़ाइलें सफलतापूर्वक मर्ज की गईं।"]
+              [/^Processed (\d+) page\(s\)\.$/, "$1 पेज प्रोसेस किए गए।"],
+              [/^(\d+) files merged successfully\.$/, "$1 फ़ाइलें सफलतापूर्वक मर्ज की गईं।"]
             ],
             "Bahasa Indonesia": [
               [/^Merge error: (.*)$/, "Gagal menggabungkan: $1"],
               [/^Conversion error: (.*)$/, "Kesalahan konversi: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 halaman diproses."],
-              [/^(\\d+) files merged successfully\\.$/, "$1 file berhasil digabungkan."]
+              [/^Processed (\d+) page\(s\)\.$/, "$1 halaman diproses."],
+              [/^(\d+) files merged successfully\.$/, "$1 file berhasil digabungkan."]
             ],
             "Bahasa Melayu": [
               [/^Merge error: (.*)$/, "Ralat penggabungan: $1"],
               [/^Conversion error: (.*)$/, "Ralat penukaran: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 halaman diproses."],
-              [/^(\\d+) files merged successfully\\.$/, "$1 fail berjaya digabungkan."]
+              [/^Processed (\d+) page\(s\)\.$/, "$1 halaman diproses."],
+              [/^(\d+) files merged successfully\.$/, "$1 fail berjaya digabungkan."]
             ],
             "Polski": [
               [/^Merge error: (.*)$/, "Błąd scalania: $1"],
               [/^Conversion error: (.*)$/, "Błąd konwersji: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "Przetworzono $1 stron."],
-              [/^(\\d+) files merged successfully\\.$/, "Pomyślnie scalono $1 plików."]
+              [/^Processed (\d+) page\(s\)\.$/, "Przetworzono $1 stron."],
+              [/^(\d+) files merged successfully\.$/, "Pomyślnie scalono $1 plików."]
             ],
             "Svenska": [
               [/^Merge error: (.*)$/, "Fel vid sammanfogning: $1"],
               [/^Conversion error: (.*)$/, "Konverteringsfel: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 sidor har bearbetats."],
-              [/^(\\d+) files merged successfully\\.$/, "$1 filer har slagits ihop."]
+              [/^Processed (\d+) page\(s\)\.$/, "$1 sidor har bearbetats."],
+              [/^(\d+) files merged successfully\.$/, "$1 filer har slagits ihop."]
             ],
             "ภาษาไทย": [
               [/^Merge error: (.*)$/, "เกิดข้อผิดพลาดในการรวม: $1"],
               [/^Conversion error: (.*)$/, "เกิดข้อผิดพลาดในการแปลง: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "ประมวลผลแล้ว $1 หน้า"],
-              [/^(\\d+) files merged successfully\\.$/, "รวมไฟล์ $1 ไฟล์เรียบร้อยแล้ว"]
+              [/^Processed (\d+) page\(s\)\.$/, "ประมวลผลแล้ว $1 หน้า"],
+              [/^(\d+) files merged successfully\.$/, "รวมไฟล์ $1 ไฟล์เรียบร้อยแล้ว"]
             ],
             "Türkçe": [
               [/^Merge error: (.*)$/, "Birleştirme hatası: $1"],
               [/^Conversion error: (.*)$/, "Dönüştürme hatası: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "$1 sayfa işlendi."],
-              [/^(\\d+) files merged successfully\\.$/, "$1 dosya başarıyla birleştirildi."]
+              [/^Processed (\d+) page\(s\)\.$/, "$1 sayfa işlendi."],
+              [/^(\d+) files merged successfully\.$/, "$1 dosya başarıyla birleştirildi."]
             ],
             "Українська": [
               [/^Merge error: (.*)$/, "Помилка об'єднання: $1"],
               [/^Conversion error: (.*)$/, "Помилка конвертації: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "Оброблено сторінок: $1."],
-              [/^(\\d+) files merged successfully\\.$/, "Успішно об'єднано файлів: $1."]
+              [/^Processed (\d+) page\(s\)\.$/, "Оброблено сторінок: $1."],
+              [/^(\d+) files merged successfully\.$/, "Успішно об'єднано файлів: $1."]
             ],
             "Tiếng Việt": [
               [/^Merge error: (.*)$/, "Lỗi khi ghép: $1"],
               [/^Conversion error: (.*)$/, "Lỗi chuyển đổi: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "Đã xử lý $1 trang."],
-              [/^(\\d+) files merged successfully\\.$/, "Đã ghép thành công $1 tệp."]
+              [/^Processed (\d+) page\(s\)\.$/, "Đã xử lý $1 trang."],
+              [/^(\d+) files merged successfully\.$/, "Đã ghép thành công $1 tệp."]
             ],
             "Kiswahili": [
               [/^Merge error: (.*)$/, "Hitilafu ya kuunganisha: $1"],
               [/^Conversion error: (.*)$/, "Hitilafu ya kubadilisha: $1"],
-              [/^Processed (\\d+) page\\(s\\)\\.$/, "Kurasa $1 zimechakatwa."],
-              [/^(\\d+) files merged successfully\\.$/, "Faili $1 zimeunganishwa kwa mafanikio."]
+              [/^Processed (\d+) page\(s\)\.$/, "Kurasa $1 zimechakatwa."],
+              [/^(\d+) files merged successfully\.$/, "Faili $1 zimeunganishwa kwa mafanikio."]
             ],
           };
           for (const [pattern, template] of dynamicPatterns[selectedLanguage] || []) {
