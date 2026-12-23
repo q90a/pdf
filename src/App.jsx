@@ -3398,10 +3398,56 @@ function App() {
           canvas.height = 0;
           page.cleanup();
         }
+        // Extract embedded raster images as separate, movable Word pictures.
+        // Their original PDF positions are not reconstructed in this dedicated section.
+        const extractedImageParts = [];
+        let extractedImageCount = 0;
+        const seenImageKeys = new Set();
+        for (let pageIndex = 0; pageIndex < pdf.numPages; pageIndex++) {
+          const page = await pdf.getPage(pageIndex + 1);
+          let operatorList;
+          try { operatorList = await page.getOperatorList(); } catch { page.cleanup(); continue; }
+          const imageOps = new Set([pdfjsLib.OPS.paintImageXObject, pdfjsLib.OPS.paintJpegXObject, pdfjsLib.OPS.paintInlineImageXObject].filter(value => typeof value === "number"));
+          for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex++) {
+            if (!imageOps.has(operatorList.fnArray[opIndex])) continue;
+            const imageId = (operatorList.argsArray[opIndex] || [])[0];
+            if (!imageId || typeof imageId !== "string") continue;
+            const imageKey = pageIndex + ":" + imageId; if (seenImageKeys.has(imageKey)) continue; seenImageKeys.add(imageKey);
+            try {
+              const imageObject = await new Promise((resolve, reject) => {
+                try { const value = page.objs.get(imageId); if (value) resolve(value); else page.objs.get(imageId, item => item ? resolve(item) : reject(new Error("Image object unavailable"))); }
+                catch (error) { reject(error); }
+              });
+              const imageWidth = Number(imageObject.width) || Number(imageObject.bitmap && imageObject.bitmap.width) || 0;
+              const imageHeight = Number(imageObject.height) || Number(imageObject.bitmap && imageObject.bitmap.height) || 0;
+              if (!imageWidth || !imageHeight || imageWidth * imageHeight > 16000000) continue;
+              const imageCanvas = document.createElement("canvas"); imageCanvas.width = imageWidth; imageCanvas.height = imageHeight;
+              const imageContext = imageCanvas.getContext("2d"); if (!imageContext) continue;
+              if (imageObject.bitmap) imageContext.drawImage(imageObject.bitmap, 0, 0, imageWidth, imageHeight);
+              else if (imageObject.data && imageObject.data.length >= imageWidth * imageHeight * 4) imageContext.putImageData(new ImageData(new Uint8ClampedArray(imageObject.data), imageWidth, imageHeight), 0, 0);
+              else continue;
+              const imageBlob = await new Promise((resolve, reject) => imageCanvas.toBlob(value => value ? resolve(value) : reject(new Error("Image encoding failed")), "image/png"));
+              const assetNumber = ++extractedImageCount; const assetName = "extracted-image-" + assetNumber + ".png";
+              mediaFolder.file(assetName, new Uint8Array(await imageBlob.arrayBuffer()));
+              const relId = "rIdExtractedImage" + assetNumber;
+              imageRelationships.push('<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + assetName + '"/>');
+              const scale = Math.min((5.8 * 914400) / (imageWidth * 9525), (7.5 * 914400) / (imageHeight * 9525), 1);
+              const cx = Math.max(1, Math.round(imageWidth * 9525 * scale)); const cy = Math.max(1, Math.round(imageHeight * 9525 * scale));
+              extractedImageParts.push('<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + (1000 + assetNumber) + '" name="Extracted PDF image ' + assetNumber + ' from page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (1000 + assetNumber) + '" name="' + assetName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+              imageCanvas.width = 0; imageCanvas.height = 0;
+            } catch (imageError) { console.warn("Could not extract embedded PDF image:", imageError); }
+          }
+          page.cleanup();
+        }
         const editableParts = [
           '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>Editable text version</w:t></w:r></w:p>',
           '<w:p><w:r><w:t>The following pages contain editable text extracted from the original PDF. The visual copy is in the first section.</w:t></w:r></w:p>'
         ];
+        if (extractedImageParts.length) {
+          editableParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>Extracted images — individually editable</w:t></w:r></w:p>');
+          editableParts.push('<w:p><w:r><w:t>Extracted raster images are separate Word objects. Their original page positions are not reconstructed here.</w:t></w:r></w:p>');
+          editableParts.push(...extractedImageParts);
+        }
         pages.forEach((page, index) => {
           editableParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>Page ' + (index + 1) + ' — editable text</w:t></w:r></w:p>');
           let previousY = null;
