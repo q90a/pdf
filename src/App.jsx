@@ -3387,7 +3387,7 @@ function App() {
 
           const pageLines = lines.map(line => {
             const rawText = line.items.map(item => item.str).join("");
-            const rtl = /[\\u0590-\\u08FF]/.test(rawText);
+            const rtl = /[\u0590-\u08FF]/.test(rawText);
             // PDF.js reports visual coordinates. Arabic runs must be assembled
             // from right to left; Latin-only lines remain left to right.
             line.items.sort((a, b) => rtl ? b.x - a.x : a.x - b.x);
