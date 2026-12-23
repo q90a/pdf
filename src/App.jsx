@@ -3298,18 +3298,36 @@ function App() {
               let value = item.str;
               if (previous) {
                 const gap = item.x - (previous.x + previous.width);
-                if (gap > Math.max(2, item.fontSize * 0.22) && !/^\s/.test(value) && !/\s$/.test(previous.str)) {
-                  runs.push({ str: " ", fontSize: item.fontSize });
-                }
+                if (gap > Math.max(2, item.fontSize * 0.22) && !/^\\s/.test(value) && !/\\s$/.test(previous.str)) runs.push({ str: " ", fontSize: item.fontSize });
               }
               runs.push(item);
               previous = item;
             }
             const text = runs.map(run => run.str).join("");
             extractedCharacters += text.length;
-            return { runs, text, y: line.y, x: line.items.length ? Math.min(...line.items.map(item => item.x)) : 0, fontSize: line.items.reduce((sum, item) => sum + item.fontSize, 0) / Math.max(1, line.items.length) };
+            return { runs, text, y: line.y, x: line.items.length ? Math.min(...line.items.map(item => item.x)) : 0, fontSize: line.items.reduce((sum, item) => sum + item.fontSize, 0) / Math.max(1, line.items.length), sourceItems: line.items };
           }).filter(line => line.text.trim());
-          pages.push({ lines: pageLines, width: viewport.width, height: viewport.height });
+
+          // Repeated text-column anchors are reconstructed as native Word tables.
+          const tableRegions = [];
+          let candidate = [];
+          const alignedRows = (a, b) => a.sourceItems.length === b.sourceItems.length && a.sourceItems.length >= 2 && a.sourceItems.length <= 8 &&
+            a.sourceItems.every((item, index) => Math.abs(item.x - b.sourceItems[index].x) <= 14);
+          const flushTableCandidate = () => {
+            if (candidate.length >= 2) tableRegions.push({ start: candidate[0], rows: candidate });
+            candidate = [];
+          };
+          for (const line of pageLines) {
+            const previous = candidate[candidate.length - 1];
+            const closeVertically = previous && Math.abs(previous.y - line.y) <= Math.max(42, line.fontSize * 3.2);
+            if (previous && closeVertically && alignedRows(previous, line)) candidate.push(line);
+            else {
+              flushTableCandidate();
+              if (line.sourceItems.length >= 2 && line.sourceItems.length <= 8) candidate.push(line);
+            }
+          }
+          flushTableCandidate();
+          pages.push({ lines: pageLines, tables: tableRegions, width: viewport.width, height: viewport.height });
           page.cleanup();
         }
 
@@ -3385,7 +3403,25 @@ function App() {
         pages.forEach((page, index) => {
           editableParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>Page ' + (index + 1) + ' — editable text</w:t></w:r></w:p>');
           let previousY = null;
-          for (const line of page.lines) {
+          let lineIndex = 0;
+          while (lineIndex < page.lines.length) {
+            const table = (page.tables || []).find(region => region.start === page.lines[lineIndex]);
+            if (table) {
+              const rowsXml = table.rows.map(row => '<w:tr>' + row.sourceItems.map(item => {
+                const rtlCell = /[\\u0590-\\u08FF]/.test(item.str);
+                const size = Math.max(12, Math.min(96, Math.round(item.fontSize * 2)));
+                const run = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="' + size + '"/>' +
+                  (/bold|black|heavy|demi/i.test(String(item.fontName || "")) ? '<w:b/>' : '') +
+                  (/italic|oblique/i.test(String(item.fontName || "")) ? '<w:i/>' : '') +
+                  (rtlCell ? '<w:rtl/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(item.str) + '</w:t></w:r>';
+                return '<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:pPr>' + (rtlCell ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>') + '</w:pPr>' + run + '</w:p></w:tc>';
+              }).join('') + '</w:tr>').join('');
+              editableParts.push('<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="808080"/><w:left w:val="single" w:sz="4" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:color="808080"/><w:right w:val="single" w:sz="4" w:color="808080"/><w:insideH w:val="single" w:sz="4" w:color="B0B0B0"/><w:insideV w:val="single" w:sz="4" w:color="B0B0B0"/></w:tblBorders></w:tblPr>' + rowsXml + '</w:tbl>');
+              lineIndex += table.rows.length;
+              previousY = null;
+              continue;
+            }
+            const line = page.lines[lineIndex++];
             editableParts.push(makeParagraph(line, page.height, previousY));
             previousY = line.y;
           }
