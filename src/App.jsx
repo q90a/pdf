@@ -2087,6 +2087,40 @@ function App() {
     dictionary["Download JPG"] = values[1];
   });
 
+
+  const pageAccessibilityTranslations = {
+    "Español": ["Quitar archivo", "Página original"],
+    "Français": ["Supprimer le fichier", "Page d’origine"],
+    "Deutsch": ["Datei entfernen", "Originalseite"],
+    "Italiano": ["Rimuovi file", "Pagina originale"],
+    "Português": ["Remover arquivo", "Página original"],
+    "日本語": ["ファイルを削除", "元のページ"],
+    "Русский": ["Удалить файл", "Исходная страница"],
+    "한국어": ["파일 제거", "원본 페이지"],
+    "中文 (简体)": ["移除文件", "原始页面"],
+    "中文 (繁體)": ["移除檔案", "原始頁面"],
+    "العربية": ["إزالة الملف", "الصفحة الأصلية"],
+    "Български": ["Премахване на файл", "Оригинална страница"],
+    "Català": ["Suprimeix el fitxer", "Pàgina original"],
+    "Nederlands": ["Bestand verwijderen", "Oorspronkelijke pagina"],
+    "Ελληνικά": ["Αφαίρεση αρχείου", "Αρχική σελίδα"],
+    "हिन्दी": ["फ़ाइल हटाएँ", "मूल पेज"],
+    "Bahasa Indonesia": ["Hapus file", "Halaman asli"],
+    "Bahasa Melayu": ["Buang fail", "Halaman asal"],
+    "Polski": ["Usuń plik", "Oryginalna strona"],
+    "Svenska": ["Ta bort fil", "Ursprunglig sida"],
+    "ภาษาไทย": ["นำไฟล์ออก", "หน้าเดิม"],
+    "Türkçe": ["Dosyayı kaldır", "Orijinal sayfa"],
+    "Українська": ["Видалити файл", "Оригінальна сторінка"],
+    "Tiếng Việt": ["Xóa tệp", "Trang gốc"],
+    "Kiswahili": ["Ondoa faili", "Ukurasa wa awali"]
+  };
+  Object.entries(pageAccessibilityTranslations).forEach(([language, values]) => {
+    const dictionary = toolFormTranslations[language] || (toolFormTranslations[language] = {});
+    dictionary["Remove file"] = values[0];
+    dictionary["Original page"] = values[1];
+  });
+
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}), ...(toolCategoryTranslations[selectedLanguage] || {}), ...(homepageChromeTranslations[selectedLanguage] || {}), ...(extraChromeTranslations[selectedLanguage] || {}), ...(toolStatusTranslations[selectedLanguage] || {}), ...(toolFormTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
@@ -4422,7 +4456,7 @@ function App() {
                   }}>
                     <span style={{ overflowWrap: "anywhere" }}>{index + 1}. {file.name}</span>
                     <button type="button" onClick={() => removeFile(index)}
-                      aria-label={`Remove ${file.name}`}
+                      aria-label={`${activeTranslations["Remove file"] || "Remove file"}: ${file.name}`}
                       style={{ border: 0, background: "transparent", cursor: "pointer" }}>
                       <X size={18} />
                     </button>
@@ -4574,16 +4608,16 @@ function App() {
                               transform: `rotate(${page.rotation}deg)`
                             }} />
                         </div>
-                        <small style={{ display: "block", margin: "8px 0" }}>Original page {page.id}</small>
+                        <small style={{ display: "block", margin: "8px 0" }}>{activeTranslations["Original page"] || "Original page"} {page.id}</small>
                         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginTop: 8 }}>
                           <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 12 }}>
                             <button type="button" onClick={() => rotateOrganizePage(page.id)}
-                              title="Rotate page" aria-label={`Rotate page ${page.id}`}
+                              title="Rotate page" aria-label={`${activeTranslations["Rotate page"] || "Rotate page"} ${page.id}`}
                               style={{ minWidth: 48, minHeight: 44, padding: 8, cursor: "pointer", borderRadius: 9 }}>
                               <RotateCw size={19} />
                             </button>
                             <button type="button" onClick={() => removeOrganizePage(page.id)}
-                              title="Delete page" aria-label={`Delete page ${page.id}`}
+                              title="Delete page" aria-label={`${activeTranslations["Delete page"] || "Delete page"} ${page.id}`}
                               style={{ minWidth: 48, minHeight: 44, padding: 8, cursor: "pointer", borderRadius: 9 }}>
                               <Trash2 size={19} />
                             </button>
@@ -4591,26 +4625,26 @@ function App() {
                           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 48px)", gridTemplateRows: "repeat(2, 44px)", gap: 5, justifyContent: "center", alignItems: "center" }}>
                             <span />
                             <button type="button" onClick={() => moveOrganizePageByStep(index, -1)}
-                              title="Move page up" aria-label={`Move page ${index + 1} up`}
+                              title="Move page up" aria-label={activeTranslations["Move page up"] || "Move page up"}
                               disabled={index === 0}
                               style={{ width: 48, height: 44, fontSize: 23, fontWeight: 800, border: "2px solid #2563eb", borderRadius: 9, background: index === 0 ? "#e5e7eb" : "#dbeafe", color: index === 0 ? "#9ca3af" : "#1d4ed8", cursor: index === 0 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
                               ↑
                             </button>
                             <span />
                             <button type="button" onClick={() => moveOrganizePageByStep(index, -1)}
-                              title="Move page left" aria-label={`Move page ${index + 1} left`}
+                              title="Move page left" aria-label={activeTranslations["Move page left"] || "Move page left"}
                               disabled={index === 0}
                               style={{ width: 48, height: 44, fontSize: 23, fontWeight: 800, border: "2px solid #2563eb", borderRadius: 9, background: index === 0 ? "#e5e7eb" : "#dbeafe", color: index === 0 ? "#9ca3af" : "#1d4ed8", cursor: index === 0 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
                               ←
                             </button>
                             <button type="button" onClick={() => moveOrganizePageByStep(index, 1)}
-                              title="Move page down" aria-label={`Move page ${index + 1} down`}
+                              title="Move page down" aria-label={activeTranslations["Move page down"] || "Move page down"}
                               disabled={index === organizePages.length - 1}
                               style={{ width: 48, height: 44, fontSize: 23, fontWeight: 800, border: "2px solid #2563eb", borderRadius: 9, background: index === organizePages.length - 1 ? "#e5e7eb" : "#dbeafe", color: index === organizePages.length - 1 ? "#9ca3af" : "#1d4ed8", cursor: index === organizePages.length - 1 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
                               ↓
                             </button>
                             <button type="button" onClick={() => moveOrganizePageByStep(index, 1)}
-                              title="Move page right" aria-label={`Move page ${index + 1} right`}
+                              title="Move page right" aria-label={activeTranslations["Move page right"] || "Move page right"}
                               disabled={index === organizePages.length - 1}
                               style={{ width: 48, height: 44, fontSize: 23, fontWeight: 800, border: "2px solid #2563eb", borderRadius: 9, background: index === organizePages.length - 1 ? "#e5e7eb" : "#dbeafe", color: index === organizePages.length - 1 ? "#9ca3af" : "#1d4ed8", cursor: index === organizePages.length - 1 ? "not-allowed" : "pointer", touchAction: "manipulation" }}>
                               →
