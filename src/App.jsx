@@ -1435,6 +1435,39 @@ function App() {
     remainingInterfaceKeys.forEach((key, index) => { dictionary[key] = values[index]; });
   });
 
+  const flatteningWarningKey = "Note: Flattening converts pages into images. Text will no longer be selectable, and interactive form fields will not remain editable.";
+  const flatteningWarningTranslations = {
+    "Español": "Nota: Al aplanar el PDF, las páginas se convierten en imágenes. Ya no podrás seleccionar el texto ni editar los campos interactivos de los formularios.",
+    "Français": "Remarque : l’aplatissement convertit les pages en images. Le texte ne pourra plus être sélectionné et les champs de formulaire interactifs ne seront plus modifiables.",
+    "Deutsch": "Hinweis: Beim Reduzieren werden die Seiten in Bilder umgewandelt. Der Text kann anschließend nicht mehr markiert und interaktive Formularfelder können nicht mehr bearbeitet werden.",
+    "Italiano": "Nota: l’appiattimento converte le pagine in immagini. Il testo non sarà più selezionabile e i campi interattivi dei moduli non potranno più essere modificati.",
+    "Português": "Nota: o achatamento converte as páginas em imagens. O texto não poderá mais ser selecionado e os campos interativos dos formulários não poderão ser editados.",
+    "日本語": "注意：PDFをフラット化すると、ページは画像に変換されます。テキストを選択できなくなり、インタラクティブなフォームフィールドも編集できなくなります。",
+    "Русский": "Примечание: при уплощении страницы преобразуются в изображения. Текст больше нельзя будет выделять, а интерактивные поля форм — редактировать.",
+    "한국어": "참고: PDF를 평탄화하면 페이지가 이미지로 변환됩니다. 이후에는 텍스트를 선택할 수 없으며 대화형 양식 필드도 편집할 수 없습니다.",
+    "中文 (简体)": "注意：扁平化会将页面转换为图片。之后将无法选择文本，也无法编辑交互式表单字段。",
+    "中文 (繁體)": "注意：扁平化會將頁面轉換為圖片。之後將無法選取文字，也無法編輯互動式表單欄位。",
+    "العربية": "ملاحظة: يؤدي تسطيح الملف إلى تحويل صفحاته إلى صور. بعد ذلك لن يكون النص قابلاً للتحديد، ولن تتمكن من تحرير حقول النماذج التفاعلية.",
+    "Български": "Забележка: При сплескване страниците се преобразуват в изображения. След това текстът няма да може да се избира, а интерактивните полета на формулярите няма да могат да се редактират.",
+    "Català": "Nota: en aplanar el PDF, les pàgines es converteixen en imatges. El text ja no es podrà seleccionar i els camps interactius dels formularis no es podran editar.",
+    "Nederlands": "Let op: bij het afvlakken worden pagina's omgezet in afbeeldingen. De tekst kan daarna niet meer worden geselecteerd en interactieve formuliervelden kunnen niet meer worden bewerkt.",
+    "Ελληνικά": "Σημείωση: Η ισοπέδωση μετατρέπει τις σελίδες σε εικόνες. Το κείμενο δεν θα μπορεί πλέον να επιλεγεί και τα διαδραστικά πεδία φορμών δεν θα μπορούν να επεξεργαστούν.",
+    "हिन्दी": "ध्यान दें: PDF को फ़्लैटन करने पर पेज चित्रों में बदल जाते हैं। इसके बाद टेक्स्ट चुना नहीं जा सकेगा और इंटरैक्टिव फ़ॉर्म फ़ील्ड संपादित नहीं किए जा सकेंगे।",
+    "Bahasa Indonesia": "Catatan: Perataan PDF mengubah halaman menjadi gambar. Setelah itu, teks tidak dapat dipilih dan kolom formulir interaktif tidak dapat diedit.",
+    "Bahasa Melayu": "Nota: Perataan PDF menukarkan halaman kepada imej. Selepas itu, teks tidak boleh dipilih dan medan borang interaktif tidak boleh diedit.",
+    "Polski": "Uwaga: Spłaszczanie przekształca strony w obrazy. Tekstu nie będzie już można zaznaczać, a interaktywnych pól formularzy nie będzie można edytować.",
+    "Svenska": "Obs! När PDF-filen plattas till omvandlas sidorna till bilder. Texten kan inte längre markeras och interaktiva formulärfält kan inte redigeras.",
+    "ภาษาไทย": "หมายเหตุ: การทำ PDF ให้แบนจะแปลงหน้าเอกสารเป็นรูปภาพ หลังจากนั้นจะไม่สามารถเลือกข้อความหรือแก้ไขช่องแบบฟอร์มแบบโต้ตอบได้",
+    "Türkçe": "Not: PDF'yi düzleştirmek sayfaları görsellere dönüştürür. Bundan sonra metin seçilemez ve etkileşimli form alanları düzenlenemez.",
+    "Українська": "Примітка: сплощення перетворює сторінки на зображення. Після цього текст не можна буде виділяти, а інтерактивні поля форм — редагувати.",
+    "Tiếng Việt": "Lưu ý: Làm phẳng PDF sẽ chuyển các trang thành hình ảnh. Sau đó, bạn không thể chọn văn bản hoặc chỉnh sửa các trường biểu mẫu tương tác.",
+    "Kiswahili": "Kumbuka: Kusawazisha PDF hubadilisha kurasa kuwa picha. Baada ya hapo, maandishi hayawezi kuchaguliwa na sehemu za fomu shirikishi haziwezi kuhaririwa."
+  };
+  Object.entries(flatteningWarningTranslations).forEach(([language, value]) => {
+    const dictionary = siteChromeTranslations[language] || (siteChromeTranslations[language] = {});
+    dictionary[flatteningWarningKey] = value;
+  });
+
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}), ...(toolCategoryTranslations[selectedLanguage] || {}), ...(homepageChromeTranslations[selectedLanguage] || {}), ...(extraChromeTranslations[selectedLanguage] || {}), ...(toolStatusTranslations[selectedLanguage] || {}), ...(toolFormTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
