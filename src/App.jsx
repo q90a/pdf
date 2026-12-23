@@ -1553,7 +1553,7 @@ function App() {
         <div role="alert" aria-live="polite" style={{
           marginTop: 22, padding: 16, color: "#b42318",
           background: "#fff1f1", border: "1px solid #ffd5d5",
-          borderRadius: 10, textAlign: "left"
+          borderRadius: 10, textAlign: "start"
         }}>
           <strong>Something went wrong</strong>
           <p style={{ margin: "6px 0 0", overflowWrap: "anywhere" }}>{error}</p>
@@ -1608,7 +1608,7 @@ function App() {
 
         {result.type === "split" && result.files && (
           <div style={{
-            textAlign: "left", margin: "20px 0",
+            textAlign: "start", margin: "20px 0",
             display: "grid", gap: 10
           }}>
             <h4 style={{ margin: "0 0 5px" }}>Your split files</h4>
@@ -3179,7 +3179,7 @@ function App() {
             style={{
               position: "fixed",
               top: 0,
-              right: 0,
+              insetInlineEnd: 0,
               bottom: 0,
               width: "min(340px, 88vw)",
               background: "#fff",
@@ -3267,14 +3267,14 @@ function App() {
                       borderRadius: 9,
                       background: "#f7f7f7",
                       color: "#222",
-                      textAlign: "left",
+                      textAlign: "start",
                       fontWeight: 600,
                       cursor: "pointer"
                     }}
                   >
                     <Icon size={19} />
                     {item.label}
-                    <ArrowRight size={15} style={{ marginLeft: "auto" }} />
+                    <ArrowRight size={15} style={{ marginInlineStart: "auto" }} />
                   </button>
                 );
               })}
@@ -3358,7 +3358,7 @@ function App() {
                         borderRadius: 9,
                         background: "#fff",
                         color: "#222",
-                        textAlign: "left",
+                        textAlign: "start",
                         cursor: "pointer"
                       }}
                       onMouseEnter={event => {
@@ -3460,7 +3460,7 @@ function App() {
             </label>
 
             {files.length > 0 && (
-              <div style={{ width: "100%", marginTop: 20, textAlign: "left" }}>
+              <div style={{ width: "100%", marginTop: 20, textAlign: "start" }}>
                 <strong>{files.length} PDF file(s) selected</strong>
                 {files.map((file, index) => (
                   <div key={`${file.name}-${index}`} style={{
@@ -3523,14 +3523,14 @@ function App() {
             <FileText size={16} /> {splitFile.name} · {(splitFile.size / (1024 * 1024)).toFixed(2)} MB
           </p>}
 
-          <div style={{ display: "grid", gap: 12, marginTop: 24, textAlign: "left" }}>
+          <div style={{ display: "grid", gap: 12, marginTop: 24, textAlign: "start" }}>
             <label><input type="radio" name="splitMode" checked={splitMode === "extract"} onChange={() => setSplitMode("extract")} /> Extract selected pages into one PDF</label>
             <label><input type="radio" name="splitMode" checked={splitMode === "single"} onChange={() => setSplitMode("single")} /> Each page as a separate PDF</label>
             <label><input type="radio" name="splitMode" checked={splitMode === "chunks"} onChange={() => setSplitMode("chunks")} /> Split into groups of pages</label>
           </div>
 
           {splitMode === "extract" && (
-            <div style={{ marginTop: 18, textAlign: "left" }}>
+            <div style={{ marginTop: 18, textAlign: "start" }}>
               <label htmlFor="pageRanges">Page numbers or ranges</label>
               <input id="pageRanges" value={pageRanges}
                 onChange={event => setPageRanges(event.target.value)}
@@ -3540,7 +3540,7 @@ function App() {
           )}
 
           {splitMode === "chunks" && (
-            <div style={{ marginTop: 18, textAlign: "left" }}>
+            <div style={{ marginTop: 18, textAlign: "start" }}>
               <label htmlFor="pagesPerFile">Pages per PDF file</label>
               <input id="pagesPerFile" type="number" min="1"
                 value={pagesPerFile}
@@ -3573,7 +3573,7 @@ function App() {
           </label>
 
           {organizeFile && (
-            <div style={{ marginTop: 20, textAlign: "left" }}>
+            <div style={{ marginTop: 20, textAlign: "start" }}>
               <p style={{ overflowWrap: "anywhere" }}><FileText size={16} /> {organizeFile.name}</p>
               {loading === "organize-preview" && <p>Creating page previews...</p>}
 
@@ -3700,7 +3700,7 @@ function App() {
               <p style={{ marginTop: 15, overflowWrap: "anywhere" }}>
                 {compressFile.name} · {(compressFile.size / (1024 * 1024)).toFixed(2)} MB
               </p>
-              <div style={{ width: "100%", marginTop: 18, textAlign: "left" }}>
+              <div style={{ width: "100%", marginTop: 18, textAlign: "start" }}>
                 <strong>Choose compression level</strong>
                 <div style={{
                   display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
@@ -3766,7 +3766,7 @@ function App() {
             </p>
           )}
 
-          <div style={{ marginTop: 20, textAlign: "left" }}>
+          <div style={{ marginTop: 20, textAlign: "start" }}>
             <label htmlFor="extractRanges">Pages to extract</label>
             <input
               id="extractRanges"
@@ -3845,7 +3845,7 @@ function App() {
             </p>
           )}
 
-          <div style={{ marginTop: 20, textAlign: "left" }}>
+          <div style={{ marginTop: 20, textAlign: "start" }}>
             <label htmlFor="ocrLanguage">Recognition language</label>
             <select
               id="ocrLanguage"
@@ -3861,7 +3861,7 @@ function App() {
             </select>
           </div>
 
-          <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 18, textAlign: "left", cursor: "pointer" }}>
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 18, textAlign: "start", cursor: "pointer" }}>
             <input type="checkbox" checked={ocrForce}
               onChange={event => setOcrForce(event.target.checked)}
               style={{ marginTop: 3 }} />
@@ -3922,7 +3922,7 @@ function App() {
           <p style={{
             marginTop: 18, padding: 12, background: "#fff8e6",
             border: "1px solid #f3dfaa", borderRadius: 8,
-            color: "#765b16", fontSize: 13, textAlign: "left"
+            color: "#765b16", fontSize: 13, textAlign: "start"
           }}>
             Note: Flattening converts pages into images. Text will no longer be selectable, and interactive form fields will not remain editable.
           </p>
@@ -3977,7 +3977,7 @@ function App() {
           </label>
 
           {jpgFiles.length > 0 && (
-            <div style={{ width: "100%", marginTop: 20, textAlign: "left" }}>
+            <div style={{ width: "100%", marginTop: 20, textAlign: "start" }}>
               <strong>{jpgFiles.length} image(s) selected</strong>
               {jpgFiles.map((file, index) => (
                 <div key={`${file.name}-${index}`} style={{
@@ -4018,7 +4018,7 @@ function App() {
           </label>
           {rotateFile && <p style={{ marginTop: 15 }}>{rotateFile.name}</p>}
 
-          <div style={{ display: "grid", gap: 12, marginTop: 22, textAlign: "left" }}>
+          <div style={{ display: "grid", gap: 12, marginTop: 22, textAlign: "start" }}>
             <label htmlFor="rotatePages">Pages to rotate</label>
             <input id="rotatePages" value={rotatePages}
               onChange={event => setRotatePages(event.target.value)}
@@ -4056,7 +4056,7 @@ function App() {
           </label>
           {protectFile && <p style={{ marginTop: 15 }}>{protectFile.name}</p>}
 
-          <div style={{ display: "grid", gap: 12, marginTop: 22, textAlign: "left" }}>
+          <div style={{ display: "grid", gap: 12, marginTop: 22, textAlign: "start" }}>
             <label htmlFor="protectPassword">Password</label>
             <input id="protectPassword" type="password" value={protectPassword}
               onChange={event => setProtectPassword(event.target.value)}
@@ -4091,7 +4091,7 @@ function App() {
           </label>
           {unlockFile && <p style={{ marginTop: 15 }}>{unlockFile.name}</p>}
 
-          <div style={{ display: "grid", gap: 12, marginTop: 22, textAlign: "left" }}>
+          <div style={{ display: "grid", gap: 12, marginTop: 22, textAlign: "start" }}>
             <label htmlFor="unlockPassword">PDF password</label>
             <input id="unlockPassword" type="password" value={unlockPassword}
               onChange={event => setUnlockPassword(event.target.value)}
@@ -4150,25 +4150,25 @@ function App() {
             )}
 
             {selectedTool.name === "Add Page Numbers" && (
-              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "start" }}>
                 Font size
                 <input type="number" min="8" max="36" value={toolOption || "12"} onChange={e => setToolOption(e.target.value)} style={{ padding: 12 }} />
               </label>
             )}
             {selectedTool.name === "Watermark PDF" && (
-              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "start" }}>
                 Watermark text
                 <input value={toolOption} onChange={e => setToolOption(e.target.value)} placeholder="CONFIDENTIAL" style={{ padding: 12 }} />
               </label>
             )}
             {selectedTool.name === "Crop PDF" && (
-              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "start" }}>
                 Crop margin (%)
                 <input type="number" min="0" max="40" value={toolOption || "10"} onChange={e => setToolOption(e.target.value)} style={{ padding: 12 }} />
               </label>
             )}
             {selectedTool.name === "Resize PDF" && (
-              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "start" }}>
                 Page size
                 <select value={toolOption || "A4"} onChange={e => setToolOption(e.target.value)} style={{ padding: 12 }}>
                   <option value="A4">A4</option><option value="Letter">Letter</option><option value="A5">A5</option>
@@ -4176,13 +4176,13 @@ function App() {
               </label>
             )}
             {["Remove Pages","Sign PDF","Edit PDF","Edit Metadata"].includes(selectedTool.name) && (
-              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "left" }}>
+              <label style={{ display: "grid", gap: 8, marginTop: 18, textAlign: "start" }}>
                 {selectedTool.name === "Remove Pages" ? "Pages to remove (e.g. 2,4-5)" : selectedTool.name === "Sign PDF" ? "Signature name or text" : selectedTool.name === "Edit PDF" ? "Text to add to first page" : "Document title"}
                 <input value={toolOption} onChange={e => setToolOption(e.target.value)} placeholder={selectedTool.name === "Remove Pages" ? "2,4-5" : "Enter text"} style={{ padding: 12 }} />
               </label>
             )}
             {selectedTool.name === "Edit Metadata" && (
-              <label style={{ display: "grid", gap: 8, marginTop: 12, textAlign: "left" }}>
+              <label style={{ display: "grid", gap: 8, marginTop: 12, textAlign: "start" }}>
                 Author (optional)
                 <input value={toolOption2} onChange={e => setToolOption2(e.target.value)} placeholder="Author name" style={{ padding: 12 }} />
               </label>
