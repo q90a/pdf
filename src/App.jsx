@@ -1686,7 +1686,7 @@ function App() {
             const originalPage = original.match(/^Original page (.+)$/);
             const rotatePage = original.match(/^Rotate page (.+)$/);
             const deletePage = original.match(/^Delete page (.+)$/);
-            const movePage = original.match(/^Move page (\\d+) (up|left|down|right)$/);
+            const movePage = original.match(/^Move page (\d+) (up|left|down|right)$/);
             if (removableFile && activeTranslations["Remove"]) {
               translatedAttribute = `${activeTranslations["Remove"]} ${removableFile[1]}`;
             } else if (originalPage && activeTranslations["Original page"]) {
