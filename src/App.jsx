@@ -3398,8 +3398,10 @@ function App() {
           canvas.height = 0;
           page.cleanup();
         }
-        // Extract embedded raster images as separate, movable Word pictures.
-        // Their original PDF positions are not reconstructed in this dedicated section.
+        // Rebuild image placements from the PDF graphics-state transform stack.
+        // Word anchors are page-relative; rotated/sheared images fall back to the
+        // editable image gallery because DrawingML rotation needs a full matrix.
+        const positionedImageParts = Array.from({ length: pages.length }, () => []);
         const extractedImageParts = [];
         let extractedImageCount = 0;
         const seenImageKeys = new Set();
@@ -3408,8 +3410,24 @@ function App() {
           let operatorList;
           try { operatorList = await page.getOperatorList(); } catch { page.cleanup(); continue; }
           const imageOps = new Set([pdfjsLib.OPS.paintImageXObject, pdfjsLib.OPS.paintJpegXObject, pdfjsLib.OPS.paintInlineImageXObject].filter(value => typeof value === "number"));
+          const saveOp = pdfjsLib.OPS.save, restoreOp = pdfjsLib.OPS.restore, transformOp = pdfjsLib.OPS.transform;
+          let ctm = [1, 0, 0, 1, 0, 0];
+          const graphicsStack = [];
+          const multiplyMatrix = (m, n) => [
+            m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+            m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+            m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]
+          ];
           for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex++) {
-            if (!imageOps.has(operatorList.fnArray[opIndex])) continue;
+            const fn = operatorList.fnArray[opIndex];
+            const args = operatorList.argsArray[opIndex] || [];
+            if (fn === saveOp) { graphicsStack.push(ctm.slice()); continue; }
+            if (fn === restoreOp) { if (graphicsStack.length) ctm = graphicsStack.pop(); continue; }
+            if (fn === transformOp && args.length >= 6) {
+              ctm = multiplyMatrix(ctm, args.slice(0, 6).map(Number));
+              continue;
+            }
+            if (!imageOps.has(fn)) continue;
             const imageArg = (operatorList.argsArray[opIndex] || [])[0];
             if (!imageArg) continue;
             const imageKey = pageIndex + ":" + (typeof imageArg === "string" ? imageArg : "inline-" + opIndex);
@@ -3461,9 +3479,26 @@ function App() {
               mediaFolder.file(assetName, new Uint8Array(await imageBlob.arrayBuffer()));
               const relId = "rIdExtractedImage" + assetNumber;
               imageRelationships.push('<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + assetName + '"/>');
-              const scale = Math.min((5.8 * 914400) / (imageWidth * 9525), (7.5 * 914400) / (imageHeight * 9525), 1);
-              const cx = Math.max(1, Math.round(imageWidth * 9525 * scale)); const cy = Math.max(1, Math.round(imageHeight * 9525 * scale));
-              extractedImageParts.push('<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + (1000 + assetNumber) + '" name="Extracted PDF image ' + assetNumber + ' from page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (1000 + assetNumber) + '" name="' + assetName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+              // The PDF image is painted through the current CTM. Reconstruct
+              // its axis-aligned page-space bounding box and use a page-relative
+              // Word anchor so it overlays the matching visual page.
+              const [ma, mb, mc, md, me, mf] = ctm;
+              const axisAligned = Math.abs(mb) < 0.001 && Math.abs(mc) < 0.001;
+              const x0 = me, x1 = me + ma, y0 = mf, y1 = mf + md;
+              const leftPt = Math.min(x0, x1), rightPt = Math.max(x0, x1);
+              const bottomPt = Math.min(y0, y1), topPt = Math.max(y0, y1);
+              const pageHeightPt = pages[pageIndex].height;
+              const cx = Math.max(1, Math.round(Math.abs(ma) * 914400));
+              const cy = Math.max(1, Math.round(Math.abs(md) * 914400));
+              const xEmu = Math.round(leftPt * 914400), yEmu = Math.round((pageHeightPt - topPt) * 914400);
+              const imageDrawing = '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (1000 + assetNumber) + '" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + xEmu + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>' + yEmu + '</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + (1000 + assetNumber) + '" name="PDF image ' + assetNumber + ' from page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (1000 + assetNumber) + '" name="' + assetName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
+              if (axisAligned && cx > 0 && cy > 0) {
+                positionedImageParts[pageIndex].push(imageDrawing);
+              } else {
+                const scale = Math.min((5.8 * 914400) / (imageWidth * 9525), (7.5 * 914400) / (imageHeight * 9525), 1);
+                const fallbackCx = Math.max(1, Math.round(imageWidth * 9525 * scale)), fallbackCy = Math.max(1, Math.round(imageHeight * 9525 * scale));
+                extractedImageParts.push('<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + fallbackCx + '" cy="' + fallbackCy + '"/><wp:docPr id="' + (1000 + assetNumber) + '" name="Extracted PDF image ' + assetNumber + ' from page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (1000 + assetNumber) + '" name="' + assetName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + fallbackCx + '" cy="' + fallbackCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+              }
               imageCanvas.width = 0; imageCanvas.height = 0;
             } catch (imageError) { console.warn("Could not extract embedded PDF image:", imageError); }
           }
@@ -3480,6 +3515,9 @@ function App() {
         }
         pages.forEach((page, index) => {
           editableParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>Page ' + (index + 1) + ' — editable text</w:t></w:r></w:p>');
+          if (positionedImageParts[index] && positionedImageParts[index].length) {
+            editableParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>' + positionedImageParts[index].join("") + '</w:p>');
+          }
           let previousY = null;
           let lineIndex = 0;
           while (lineIndex < page.lines.length) {
@@ -3551,7 +3589,7 @@ function App() {
         if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
           title: "PDF converted to editable Word!",
-          detail: 'The document includes full-page visual copies and a separate editable text section. Embedded raster images that PDF.js exposes are also extracted as separate movable Word pictures; inline images and grayscale/RGB image buffers are supported. Extracted pictures are listed separately and their exact original positions are not reconstructed. Some aligned text regions may be reconstructed as native Word tables using a heuristic detector.',
+          detail: 'The document includes full-page visual copies and a separate editable text section. Axis-aligned embedded raster images are reinserted as movable Word pictures at page-relative positions estimated from the PDF graphics transform. Rotated or sheared images are listed separately. Some aligned text regions may be reconstructed as native Word tables using a heuristic detector; vector shapes are not yet independently reconstructed.',
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
           downloadLabel: "Download editable Word document",
