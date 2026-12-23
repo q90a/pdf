@@ -4479,7 +4479,7 @@ function App() {
             <small><Lock size={13} /> Your files are processed in your browser</small>
           </div>
 
-          <div className="trust-row">
+          <div className="trust-row" style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 14 }}>
             <span><ShieldCheck size={16} /> Secure Processing</span>
             <span><Zap size={16} /> Fast & Easy</span>
             <span><Globe size={16} /> Works Everywhere</span>
@@ -4753,7 +4753,7 @@ function App() {
           )}
 
           <div style={{ marginTop: 20, textAlign: "start" }}>
-            <label htmlFor="extractRanges">Pages to extract</label>
+            <label htmlFor="extractRanges" style={{ display: "block", marginBottom: 6 }}>Pages to extract</label>
             <input
               id="extractRanges"
               value={extractRanges}
@@ -4764,7 +4764,7 @@ function App() {
                 marginTop: 8, boxSizing: "border-box"
               }}
             />
-            <small>Enter page numbers or ranges separated by commas.</small>
+            <small style={{ display: "block", marginTop: 6 }}>Enter page numbers or ranges separated by commas.</small>
           </div>
 
           <button type="button" className="upload-button"
