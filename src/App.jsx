@@ -1818,6 +1818,79 @@ function App() {
     extraAccessibilityKeys.forEach((key, index) => { dictionary[key] = values[index]; });
   });
 
+
+  // Consistent, natural homepage wording across every supported locale.
+  const homepageCorrectionKeys = [
+    "All your PDF tools.",
+    "One simple place.",
+    "No complicated setup",
+    "PDF work made effortless.",
+    "Simple tools with a smooth experience.",
+    "Simple PDF tools for everyone."
+  ];
+  const homepageCorrectionRows = {
+    "Español": ["Todas las herramientas PDF que necesitas.", "Todo en un solo lugar.", "Sin configuraciones complicadas", "Trabajar con PDF nunca fue tan fácil.", "Herramientas sencillas y una experiencia fluida.", "Herramientas PDF fáciles de usar para todos."],
+    "Français": ["Tous les outils PDF dont vous avez besoin.", "Tout au même endroit.", "Aucune configuration compliquée", "Travailler avec des PDF en toute simplicité.", "Des outils simples et une expérience fluide.", "Des outils PDF faciles à utiliser pour tous."],
+    "Deutsch": ["Alle PDF-Werkzeuge, die du brauchst.", "Alles an einem Ort.", "Keine komplizierte Einrichtung", "PDF-Bearbeitung leicht gemacht.", "Einfache Werkzeuge und eine reibungslose Nutzung.", "Einfach zu bedienende PDF-Werkzeuge für alle."],
+    "Italiano": ["Tutti gli strumenti PDF di cui hai bisogno.", "Tutto in un unico posto.", "Nessuna configurazione complessa", "Lavorare con i PDF non è mai stato così facile.", "Strumenti semplici e un'esperienza d'uso fluida.", "Strumenti PDF facili da usare per tutti."],
+    "Português": ["Todas as ferramentas PDF de que você precisa.", "Tudo em um só lugar.", "Sem configurações complicadas", "Trabalhar com PDFs nunca foi tão fácil.", "Ferramentas simples e uma experiência agradável.", "Ferramentas PDF fáceis de usar para todos."],
+    "日本語": ["必要なPDFツールがすべてそろう。", "すべてをひとつの場所に。", "複雑な設定は不要", "PDFの作業をもっと簡単に。", "使いやすいツールと快適な操作性。", "誰でも簡単に使えるPDFツール。"],
+    "Русский": ["Все необходимые инструменты для работы с PDF.", "Всё в одном месте.", "Без сложной настройки", "Работать с PDF легко и просто.", "Простые инструменты и удобная работа.", "Простые в использовании PDF-инструменты для всех."],
+    "한국어": ["필요한 모든 PDF 도구를 한곳에서.", "모든 것을 한곳에서.", "복잡한 설정 불필요", "PDF 작업을 더 쉽고 간편하게.", "간편한 도구와 매끄러운 사용 경험.", "누구나 쉽게 사용할 수 있는 PDF 도구."],
+    "中文 (简体)": ["你需要的 PDF 工具，一应俱全。", "所有工具，尽在一处。", "无需复杂设置", "让 PDF 处理更简单、更轻松。", "工具简单易用，操作流畅。", "人人都能轻松使用的 PDF 工具。"],
+    "中文 (繁體)": ["你需要的 PDF 工具，一應俱全。", "所有工具，盡在一處。", "無需複雜設定", "讓 PDF 處理更簡單、更輕鬆。", "工具簡單易用，操作順暢。", "人人都能輕鬆使用的 PDF 工具。"],
+    "العربية": ["جميع أدوات PDF التي تحتاج إليها.", "كل ما تحتاج إليه في مكان واحد.", "دون إعدادات معقدة", "اجعل التعامل مع ملفات PDF أكثر سهولة.", "أدوات بسيطة وتجربة استخدام سلسة.", "أدوات PDF سهلة الاستخدام للجميع."],
+    "Български": ["Всички PDF инструменти, от които се нуждаете.", "Всичко на едно място.", "Без сложни настройки", "Работата с PDF е лесна.", "Лесни инструменти и удобно използване.", "Лесни за използване PDF инструменти за всеки."],
+    "Català": ["Totes les eines PDF que necessites.", "Tot en un sol lloc.", "Sense configuracions complicades", "Treballar amb PDF és fàcil.", "Eines senzilles i una experiència d’ús àgil.", "Eines PDF fàcils d’utilitzar per a tothom."],
+    "Nederlands": ["Alle PDF-tools die je nodig hebt.", "Alles op één plek.", "Geen ingewikkelde instellingen", "Werken met PDF's zonder gedoe.", "Eenvoudige tools en een prettige gebruikerservaring.", "Gebruiksvriendelijke PDF-tools voor iedereen."],
+    "Ελληνικά": ["Όλα τα εργαλεία PDF που χρειάζεστε.", "Όλα συγκεντρωμένα σε ένα μέρος.", "Χωρίς περίπλοκες ρυθμίσεις", "Η εργασία με αρχεία PDF γίνεται εύκολη.", "Απλά εργαλεία και ευχάριστη εμπειρία χρήσης.", "Εύχρηστα εργαλεία PDF για όλους."],
+    "हिन्दी": ["आपके सभी ज़रूरी PDF टूल।", "सब कुछ एक ही जगह पर।", "जटिल सेटिंग्स की ज़रूरत नहीं", "PDF के काम को आसान बनाएँ।", "आसान टूल और बेहतर उपयोगकर्ता अनुभव।", "सभी के लिए उपयोग में आसान PDF टूल।"],
+    "Bahasa Indonesia": ["Semua alat PDF yang Anda butuhkan.", "Semua tersedia di satu tempat.", "Tanpa konfigurasi yang rumit", "Mengelola PDF kini lebih mudah.", "Alat sederhana dengan pengalaman penggunaan yang nyaman.", "Alat PDF yang mudah digunakan untuk semua orang."],
+    "Bahasa Melayu": ["Semua alat PDF yang anda perlukan.", "Semuanya tersedia di satu tempat.", "Tanpa konfigurasi yang rumit", "Mengurus PDF kini lebih mudah.", "Alat ringkas dengan pengalaman penggunaan yang lancar.", "Alat PDF yang mudah digunakan untuk semua orang."],
+    "Polski": ["Wszystkie potrzebne narzędzia PDF.", "Wszystko w jednym miejscu.", "Bez skomplikowanych ustawień", "Praca z plikami PDF bez wysiłku.", "Proste narzędzia i intuicyjna obsługa.", "Łatwe w obsłudze narzędzia PDF dla każdego."],
+    "Svenska": ["Alla PDF-verktyg du behöver.", "Allt samlat på ett ställe.", "Ingen krånglig installation", "Arbeta med PDF-filer utan krångel.", "Enkla verktyg och en smidig användarupplevelse.", "Lättanvända PDF-verktyg för alla."],
+    "ภาษาไทย": ["เครื่องมือ PDF ทุกอย่างที่คุณต้องการ", "ครบจบในที่เดียว", "ไม่ต้องตั้งค่าที่ยุ่งยาก", "จัดการไฟล์ PDF ได้ง่ายกว่าที่เคย", "เครื่องมือใช้งานง่าย พร้อมประสบการณ์ที่ราบรื่น", "เครื่องมือ PDF ที่ใช้งานง่ายสำหรับทุกคน"],
+    "Türkçe": ["İhtiyacınız olan tüm PDF araçları.", "Hepsi tek bir yerde.", "Karmaşık kurulum gerektirmez", "PDF işlemlerini zahmetsizce gerçekleştirin.", "Kullanımı kolay araçlar ve sorunsuz bir deneyim.", "Herkes için kullanımı kolay PDF araçları."],
+    "Українська": ["Усі потрібні вам PDF-інструменти.", "Усе зібрано в одному місці.", "Без складних налаштувань", "Працювати з PDF легко.", "Прості інструменти та зручний інтерфейс.", "Зручні PDF-інструменти для кожного."],
+    "Tiếng Việt": ["Tất cả công cụ PDF bạn cần.", "Tất cả trong cùng một nơi.", "Không cần cài đặt phức tạp", "Xử lý PDF dễ dàng hơn bao giờ hết.", "Công cụ dễ sử dụng với trải nghiệm mượt mà.", "Công cụ PDF dễ sử dụng dành cho mọi người."],
+    "Kiswahili": ["Zana zote za PDF unazohitaji.", "Yote katika sehemu moja.", "Hakuna mipangilio changamano", "Kufanya kazi na PDF sasa ni rahisi.", "Zana rahisi na matumizi yanayorahisisha kazi.", "Zana za PDF zilizo rahisi kutumia kwa kila mtu."]
+  };
+  Object.entries(homepageCorrectionRows).forEach(([language, values]) => {
+    const dictionary = homepageChromeTranslations[language] || (homepageChromeTranslations[language] = {});
+    homepageCorrectionKeys.forEach((key, index) => { dictionary[key] = values[index]; });
+  });
+
+  const pdfIntelligenceLabels = {
+    "Español": "Herramientas PDF inteligentes",
+    "Français": "Outils PDF intelligents",
+    "Deutsch": "Intelligente PDF-Werkzeuge",
+    "Italiano": "Strumenti PDF intelligenti",
+    "Português": "Ferramentas inteligentes para PDF",
+    "日本語": "スマートPDFツール",
+    "Русский": "Интеллектуальные инструменты PDF",
+    "한국어": "스마트 PDF 도구",
+    "中文 (简体)": "智能 PDF 工具",
+    "中文 (繁體)": "智慧型 PDF 工具",
+    "العربية": "أدوات PDF الذكية",
+    "Български": "Интелигентни PDF инструменти",
+    "Català": "Eines PDF intel·ligents",
+    "Nederlands": "Slimme PDF-tools",
+    "Ελληνικά": "Έξυπνα εργαλεία PDF",
+    "हिन्दी": "स्मार्ट PDF टूल",
+    "Bahasa Indonesia": "Alat PDF pintar",
+    "Bahasa Melayu": "Alat PDF pintar",
+    "Polski": "Inteligentne narzędzia PDF",
+    "Svenska": "Smarta PDF-verktyg",
+    "ภาษาไทย": "เครื่องมือ PDF อัจฉริยะ",
+    "Türkçe": "Akıllı PDF Araçları",
+    "Українська": "Розумні PDF-інструменти",
+    "Tiếng Việt": "Công cụ PDF thông minh",
+    "Kiswahili": "Zana mahiri za PDF"
+  };
+  Object.entries(pdfIntelligenceLabels).forEach(([language, value]) => {
+    if (toolCategoryTranslations[language]) toolCategoryTranslations[language]["PDF Intelligence"] = value;
+  });
+
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}), ...(toolCategoryTranslations[selectedLanguage] || {}), ...(homepageChromeTranslations[selectedLanguage] || {}), ...(extraChromeTranslations[selectedLanguage] || {}), ...(toolStatusTranslations[selectedLanguage] || {}), ...(toolFormTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
