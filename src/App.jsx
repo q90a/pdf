@@ -3385,6 +3385,29 @@ function App() {
           pageContext.fillStyle = "#ffffff";
           pageContext.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
           await sourcePage.render({ canvasContext: pageContext, viewport: renderViewport }).promise;
+
+          // Remove the rasterized text from the visual layer before placing the
+          // editable Word text on top. This avoids showing every source line twice.
+          // Keep the masks tight so nearby logos, rules and illustrations remain visible.
+          const pageTextLines = pages[pageIndex].lines || [];
+          for (const line of pageTextLines) {
+            const items = line.sourceItems || [];
+            if (!items.length) continue;
+            const left = Math.min(...items.map(item => Number(item.x) || 0));
+            const right = Math.max(...items.map(item => (Number(item.x) || 0) + Math.max(0, Number(item.width) || 0)));
+            const fontSize = Math.max(6, ...items.map(item => Number(item.fontSize) || 11));
+            const [maskX, maskY] = renderViewport.convertToViewportPoint(left, line.y);
+            const maskWidth = Math.max(2, (right - left) * renderScale);
+            const maskHeight = Math.max(4, fontSize * renderScale * 1.35);
+            pageContext.fillStyle = "#ffffff";
+            pageContext.fillRect(
+              Math.max(0, maskX - renderScale),
+              Math.max(0, maskY - maskHeight * 0.82),
+              Math.min(pageCanvas.width, maskWidth + renderScale * 2),
+              Math.min(pageCanvas.height, maskHeight)
+            );
+          }
+
           const pageBlob = await new Promise((resolve, reject) => pageCanvas.toBlob(
             value => value ? resolve(value) : reject(new Error("Could not render source page " + (pageIndex + 1) + ".")),
             "image/png"
