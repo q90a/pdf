@@ -3270,7 +3270,7 @@ function App() {
           const textContent = await page.getTextContent();
           let line = "";
           const flushLine = () => {
-            const value = line.replace(/[\\t ]+/g, " ").trim();
+            const value = line.replace(/[\t ]+/g, " ").trim();
             if (value) {
               paragraphs.push(value);
               extractedCharacters += value.length;
@@ -3282,7 +3282,7 @@ function App() {
             if (!item || typeof item.str !== "string") continue;
             const value = item.str;
             if (value) {
-              if (line && !/\\s$/.test(line) && !/^\\s/.test(value)) line += " ";
+              if (line && !/\s$/.test(line) && !/^\s/.test(value)) line += " ";
               line += value;
             }
             if (item.hasEOL) flushLine();
@@ -3298,7 +3298,7 @@ function App() {
         }
 
         const makeParagraph = value => {
-          const rtl = /[\\u0590-\\u08FF]/.test(value);
+          const rtl = /[\u0590-\u08FF]/.test(value);
           const direction = rtl ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>';
           const runDirection = rtl ? '<w:rtl/>' : "";
           return '<w:p><w:pPr><w:spacing w:after="120"/>' + direction +
@@ -3364,7 +3364,7 @@ function App() {
           title: "PDF converted to Word!",
           detail: `Extracted text from ${pdf.numPages} page(s). Paragraphs and page breaks are preserved, with right-to-left direction applied to Arabic text. Complex layouts, images, tables, and exact typography may need manual adjustment in Word.`,
           blob: output,
-          filename: newToolFile.name.replace(/\\.pdf$/i, "") + ".docx",
+          filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
           downloadLabel: "Download Word document",
           anotherLabel: "Convert another PDF"
         });
