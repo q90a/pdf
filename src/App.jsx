@@ -1821,9 +1821,11 @@ function App() {
           return;
         }
       } catch (error) {
-        // A user-cancelled share is intentional; do not launch a second download.
+        // Once iOS has entered the native share flow, do not start a second
+        // browser download. This prevents duplicate file entries in Files.
         if (error && error.name === "AbortError") return;
-        console.warn("Native file sharing unavailable; using browser download.", error);
+        console.warn("Native file sharing failed; no second download will be started.", error);
+        return;
       }
     }
     const url = URL.createObjectURL(blob);
@@ -3262,6 +3264,11 @@ function App() {
     setLoading("new-tool");
     setNewToolError("");
     setNewToolResult(null);
+    if (name === "PDF to Word") {
+      setOcrFile(null);
+      setOcrResult(null);
+      setOcrError("");
+    }
     let pdf;
     let wordOcrWorker;
     let wordOcrPageCount = 0;
@@ -4559,7 +4566,7 @@ function App() {
         </section>
 
         {/* OCR PDF */}
-        <section className="upload-box" id="ocr">
+        <section className="upload-box" id="ocr" style={selectedTool?.name === "PDF to Word" ? { display: "none" } : undefined}>
           <div className="upload-icon"><Search size={36} /></div>
           <h2>OCR PDF</h2>
           <p>Separate OCR tool: extracts recognized text into a .txt file. It does not run during PDF to Word conversion. To get one Word file only, use the PDF to Word tool.</p>
@@ -4873,6 +4880,13 @@ function App() {
                 onChange={event => {
                   const file = Array.from(event.target.files || []).find(isPdf);
                   setNewToolFile(file || null);
+                  setNewToolResult(null);
+                  setNewToolError("");
+                  if (selectedTool.name === "PDF to Word") {
+                    setOcrFile(null);
+                    setOcrResult(null);
+                    setOcrError("");
+                  }
                   event.target.value = "";
                 }} />
             </label>
