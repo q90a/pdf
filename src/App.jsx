@@ -3410,22 +3410,52 @@ function App() {
           const imageOps = new Set([pdfjsLib.OPS.paintImageXObject, pdfjsLib.OPS.paintJpegXObject, pdfjsLib.OPS.paintInlineImageXObject].filter(value => typeof value === "number"));
           for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex++) {
             if (!imageOps.has(operatorList.fnArray[opIndex])) continue;
-            const imageId = (operatorList.argsArray[opIndex] || [])[0];
-            if (!imageId || typeof imageId !== "string") continue;
-            const imageKey = pageIndex + ":" + imageId; if (seenImageKeys.has(imageKey)) continue; seenImageKeys.add(imageKey);
+            const imageArg = (operatorList.argsArray[opIndex] || [])[0];
+            if (!imageArg) continue;
+            const imageKey = pageIndex + ":" + (typeof imageArg === "string" ? imageArg : "inline-" + opIndex);
+            if (seenImageKeys.has(imageKey)) continue;
+            seenImageKeys.add(imageKey);
             try {
-              const imageObject = await new Promise((resolve, reject) => {
-                try { page.objs.get(imageId, item => item ? resolve(item) : reject(new Error("Image object unavailable"))); }
-                catch (error) { reject(error); }
-              });
+              // PDF.js exposes XObject images by object id, but inline images
+              // are passed directly as objects in the operator arguments.
+              const imageObject = typeof imageArg === "string"
+                ? await new Promise((resolve, reject) => {
+                    try { page.objs.get(imageArg, item => item ? resolve(item) : reject(new Error("Image object unavailable"))); }
+                    catch (error) { reject(error); }
+                  })
+                : imageArg;
               const imageWidth = Number(imageObject.width) || Number(imageObject.bitmap && imageObject.bitmap.width) || 0;
               const imageHeight = Number(imageObject.height) || Number(imageObject.bitmap && imageObject.bitmap.height) || 0;
               if (!imageWidth || !imageHeight || imageWidth * imageHeight > 16000000) continue;
               const imageCanvas = document.createElement("canvas"); imageCanvas.width = imageWidth; imageCanvas.height = imageHeight;
               const imageContext = imageCanvas.getContext("2d"); if (!imageContext) continue;
-              if (imageObject.bitmap) imageContext.drawImage(imageObject.bitmap, 0, 0, imageWidth, imageHeight);
-              else if (imageObject.data && imageObject.data.length >= imageWidth * imageHeight * 4) imageContext.putImageData(new ImageData(new Uint8ClampedArray(imageObject.data), imageWidth, imageHeight), 0, 0);
-              else continue;
+              if (imageObject.bitmap) {
+                imageContext.drawImage(imageObject.bitmap, 0, 0, imageWidth, imageHeight);
+              } else if (imageObject.data) {
+                const source = imageObject.data;
+                const pixelCount = imageWidth * imageHeight;
+                const rgba = new Uint8ClampedArray(pixelCount * 4);
+                // PDF.js image kinds: 1=grayscale, 2=RGB, 3=RGBA.
+                // Also accept already-expanded RGBA buffers.
+                if (source.length >= pixelCount * 4) {
+                  rgba.set(source.subarray ? source.subarray(0, pixelCount * 4) : Array.from(source).slice(0, pixelCount * 4));
+                } else if (source.length === pixelCount * 3) {
+                  for (let pixel = 0; pixel < pixelCount; pixel++) {
+                    const from = pixel * 3, to = pixel * 4;
+                    rgba[to] = source[from]; rgba[to + 1] = source[from + 1]; rgba[to + 2] = source[from + 2]; rgba[to + 3] = 255;
+                  }
+                } else if (source.length === pixelCount) {
+                  for (let pixel = 0; pixel < pixelCount; pixel++) {
+                    const value = source[pixel], to = pixel * 4;
+                    rgba[to] = value; rgba[to + 1] = value; rgba[to + 2] = value; rgba[to + 3] = 255;
+                  }
+                } else {
+                  continue;
+                }
+                imageContext.putImageData(new ImageData(rgba, imageWidth, imageHeight), 0, 0);
+              } else {
+                continue;
+              }
               const imageBlob = await new Promise((resolve, reject) => imageCanvas.toBlob(value => value ? resolve(value) : reject(new Error("Image encoding failed")), "image/png"));
               const assetNumber = ++extractedImageCount; const assetName = "extracted-image-" + assetNumber + ".png";
               mediaFolder.file(assetName, new Uint8Array(await imageBlob.arrayBuffer()));
@@ -3521,7 +3551,7 @@ function App() {
         if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
           title: "PDF converted to editable Word!",
-          detail: 'The document includes full-page visual copies of the PDF and a separate editable section. Text is editable, and some aligned text regions are reconstructed as native Word tables. The table detector is heuristic; logos, graphics, and complex layouts remain preserved in the visual copies rather than independently editable.',
+          detail: 'The document includes full-page visual copies and a separate editable text section. Embedded raster images that PDF.js exposes are also extracted as separate movable Word pictures; inline images and grayscale/RGB image buffers are supported. Extracted pictures are listed separately and their exact original positions are not reconstructed. Some aligned text regions may be reconstructed as native Word tables using a heuristic detector.',
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
           downloadLabel: "Download editable Word document",
