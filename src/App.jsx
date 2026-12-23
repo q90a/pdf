@@ -3530,20 +3530,24 @@ function App() {
           const pageCx = Math.round(pages[pageIndex].width * 12700);
           const pageCy = Math.round(pages[pageIndex].height * 12700);
           const drawingId = 5000 + pageIndex;
-          const inlineImage = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + pageCx + '" cy="' + pageCy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="' + drawingId + '" name="PDF page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + drawingId + '" name="' + pageImageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + pageRelId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + pageCx + '" cy="' + pageCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
-          visualPageParts.push((pageIndex ? '<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:t></w:t></w:r></w:p>' : '') + inlineImage);
+          const pageBreak = pageIndex ? '<w:pageBreakBefore/>' : '';
+          const inlineImage = '<w:p><w:pPr>' + pageBreak + '<w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + pageCx + '" cy="' + pageCy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="' + drawingId + '" name="PDF page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + drawingId + '" name="' + pageImageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + pageRelId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + pageCx + '" cy="' + pageCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+          visualPageParts.push(inlineImage);
 
           if (pageIndex === 0) {
             transcriptParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="30"/></w:rPr><w:t>Editable text transcript</w:t></w:r></w:p>');
           }
           transcriptParts.push('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="240" w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t>Page ' + (pageIndex + 1) + '</w:t></w:r></w:p>');
           for (const line of pages[pageIndex].lines || []) {
-            const rtl = /[\u0590-\u08FF]/.test(line.text);
-            const runs = (line.runs || []).map(run => {
+            const sourceRuns = Array.isArray(line.runs) ? line.runs : [];
+            const lineText = typeof line.text === "string" ? line.text : sourceRuns.map(run => run.str || "").join("");
+            const rtl = /[\u0590-\u08FF]/.test(lineText);
+            const transcriptRuns = sourceRuns.length ? sourceRuns : (lineText ? [{ str: lineText, fontSize: line.fontSize || 11 }] : []);
+            const runs = transcriptRuns.map(run => {
               const size = Math.max(16, Math.min(48, Math.round((run.fontSize || 11) * 2)));
               return '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="' + size + '"/><w:szCs w:val="' + size + '"/>' +
                 (run.bold ? '<w:b/><w:bCs/>' : '') + (run.italic ? '<w:i/><w:iCs/>' : '') +
-                (rtl ? '<w:rtl/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(run.str) + '</w:t></w:r>';
+                (rtl ? '<w:rtl/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(run.str || "") + '</w:t></w:r>';
             }).join("");
             if (runs) transcriptParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="100"/>' +
               (rtl ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>') +
