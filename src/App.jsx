@@ -3527,16 +3527,31 @@ function App() {
           while (lineIndex < page.lines.length) {
             const table = (page.tables || []).find(region => region.start === page.lines[lineIndex]);
             if (table) {
-              const rowsXml = table.rows.map(row => '<w:tr>' + row.sourceItems.map(item => {
-                const rtlCell = /[\\u0590-\\u08FF]/.test(item.str);
-                const size = Math.max(12, Math.min(96, Math.round(item.fontSize * 2)));
-                const run = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="' + size + '"/>' +
-                  (item.bold ? '<w:b/><w:bCs/>' : '') +
-                  (item.italic ? '<w:i/><w:iCs/>' : '') +
-                  (rtlCell ? '<w:rtl/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(item.str) + '</w:t></w:r>';
-                return '<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:pPr>' + (rtlCell ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>') + '</w:pPr>' + run + '</w:p></w:tc>';
-              }).join('') + '</w:tr>').join('');
-              editableParts.push('<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="808080"/><w:left w:val="single" w:sz="4" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:color="808080"/><w:right w:val="single" w:sz="4" w:color="808080"/><w:insideH w:val="single" w:sz="4" w:color="B0B0B0"/><w:insideV w:val="single" w:sz="4" w:color="B0B0B0"/></w:tblBorders></w:tblPr>' + rowsXml + '</w:tbl>');
+              const columnCount = Math.max(1, ...table.rows.map(row => (row.sourceItems || []).length));
+              const tableWidthTwips = Math.max(2400, Math.round(firstPageWidth * 20 * 0.94));
+              const baseColumnWidth = Math.floor(tableWidthTwips / columnCount);
+              const columnWidths = Array.from({ length: columnCount }, (_, columnIndex) =>
+                columnIndex === columnCount - 1 ? tableWidthTwips - baseColumnWidth * (columnCount - 1) : baseColumnWidth
+              );
+              const tableGridXml = '<w:tblGrid>' + columnWidths.map(width => '<w:gridCol w:w="' + width + '"/>').join('') + '</w:tblGrid>';
+              const rowsXml = table.rows.map(row => {
+                const sourceItems = row.sourceItems || [];
+                const cells = Array.from({ length: columnCount }, (_, cellIndex) => {
+                  const item = sourceItems[cellIndex];
+                  if (!item) {
+                    return '<w:tc><w:tcPr><w:tcW w:w="' + columnWidths[cellIndex] + '" w:type="dxa"/></w:tcPr><w:p/></w:tc>';
+                  }
+                  const rtlCell = /[\\u0590-\\u08FF]/.test(item.str);
+                  const size = Math.max(12, Math.min(96, Math.round(item.fontSize * 2)));
+                  const run = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="' + size + '"/>' +
+                    (item.bold ? '<w:b/><w:bCs/>' : '') +
+                    (item.italic ? '<w:i/><w:iCs/>' : '') +
+                    (rtlCell ? '<w:rtl/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(item.str) + '</w:t></w:r>';
+                  return '<w:tc><w:tcPr><w:tcW w:w="' + columnWidths[cellIndex] + '" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr>' + (rtlCell ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>') + '</w:pPr>' + run + '</w:p></w:tc>';
+                }).join('');
+                return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + cells + '</w:tr>';
+              }).join('');
+              editableParts.push('<w:tbl><w:tblPr><w:tblW w:w="' + tableWidthTwips + '" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar><w:tblBorders><w:top w:val="single" w:sz="4" w:color="808080"/><w:left w:val="single" w:sz="4" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:color="808080"/><w:right w:val="single" w:sz="4" w:color="808080"/><w:insideH w:val="single" w:sz="4" w:color="B0B0B0"/><w:insideV w:val="single" w:sz="4" w:color="B0B0B0"/></w:tblBorders></w:tblPr>' + tableGridXml + rowsXml + '</w:tbl>');
               lineIndex += table.rows.length;
               previousY = null;
               continue;
