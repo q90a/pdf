@@ -3323,10 +3323,8 @@ function App() {
           }
 
           lines.sort((a, b) => b.y - a.y);
-          // This source is predominantly Arabic. Use the Arabic recognizer alone
-          // rather than the mixed ara+eng model, which was corrupting Arabic
-          // word boundaries and reading order in the scanned test PDF.
-          // OCR remains page-by-page; pages with native text keep that text.
+          // Use the bilingual Arabic + English recognizer for scanned pages.
+          // OCR remains page-by-page; pages with native text keep their native text.
           if (!lines.some(line => line.items.some(item => item.str.trim().length > 0))) {
             if (!wordOcrWorker) wordOcrWorker = await createWorker("ara+eng");
             const ocrScale = 2.5;
@@ -3536,17 +3534,19 @@ function App() {
           const pageRelId = "rIdSourcePage" + (pageIndex + 1);
           imageRelationships.push('<Relationship Id="' + pageRelId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + pageImageName + '"/>');
 
-          const pageCx = Math.round(pages[pageIndex].width * 12700);
-          const pageCy = Math.round(pages[pageIndex].height * 12700);
+          // Fit mixed-size source pages inside the DOCX section dimensions without cropping.
+          const pageFitScale = Math.min(1, firstPageWidth / pages[pageIndex].width, firstPageHeight / pages[pageIndex].height);
+          const pageCx = Math.round(pages[pageIndex].width * pageFitScale * 12700);
+          const pageCy = Math.round(pages[pageIndex].height * pageFitScale * 12700);
           const drawingId = 5000 + pageIndex;
           const pageBreak = pageIndex ? '<w:pageBreakBefore/>' : '';
-          const inlineImage = '<w:p><w:pPr>' + pageBreak + '<w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + pageCx + '" cy="' + pageCy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="' + drawingId + '" name="PDF page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + drawingId + '" name="' + pageImageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + pageRelId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + pageCx + '" cy="' + pageCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+          const inlineImage = '<w:p><w:pPr>' + pageBreak + '<w:jc w:val="center"/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + pageCx + '" cy="' + pageCy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="' + drawingId + '" name="PDF page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + drawingId + '" name="' + pageImageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + pageRelId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + pageCx + '" cy="' + pageCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
           visualPageParts.push(inlineImage);
 
           if (pageIndex === 0) {
             transcriptParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="30"/></w:rPr><w:t>Editable text transcript</w:t></w:r></w:p>');
           }
-          transcriptParts.push('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="240" w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t>Page ' + (pageIndex + 1) + '</w:t></w:r></w:p>');
+          transcriptParts.push('<w:p><w:pPr>' + (pageIndex ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="240" w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t>Page ' + (pageIndex + 1) + '</w:t></w:r></w:p>');
           for (const line of pages[pageIndex].lines || []) {
             const sourceRuns = Array.isArray(line.runs) ? line.runs : [];
             const lineText = typeof line.text === "string" ? line.text : sourceRuns.map(run => run.str || "").join("");
