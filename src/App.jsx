@@ -3307,9 +3307,9 @@ function App() {
             }
             const text = runs.map(run => run.str).join("");
             extractedCharacters += text.length;
-            return { runs, text, y: line.y };
+            return { runs, text, y: line.y, x: line.items.length ? Math.min(...line.items.map(item => item.x)) : 0, fontSize: line.items.reduce((sum, item) => sum + item.fontSize, 0) / Math.max(1, line.items.length) };
           }).filter(line => line.text.trim());
-          pages.push(pageLines);
+          pages.push({ lines: pageLines, width: viewport.width, height: viewport.height });
           page.cleanup();
         }
 
@@ -3317,10 +3317,19 @@ function App() {
           throw new Error("No selectable text was found. This PDF may contain scanned images; run OCR PDF first, then convert the searchable PDF to Word.");
         }
 
-        const makeParagraph = line => {
+        const makeParagraph = (line, pageHeight, previousY) => {
           const rtl = /[\u0590-\u08FF]/.test(line.text);
           const averageSize = line.runs.reduce((sum, run) => sum + (run.fontSize || 11), 0) / Math.max(1, line.runs.length);
-          const paragraphProperties = '<w:spacing w:after="80"/>' +
+          // Recreate the source page's vertical rhythm and horizontal origin instead
+          // of stacking every extracted line with the same paragraph spacing.
+          const topGap = previousY == null
+            ? Math.max(0, pageHeight - line.y - line.fontSize)
+            : Math.max(0, previousY - line.y - line.fontSize);
+          const beforeTwips = Math.max(0, Math.min(30000, Math.round(topGap * 20)));
+          const leftTwips = Math.max(0, Math.min(20000, Math.round(line.x * 20)));
+          const lineTwips = Math.max(120, Math.min(2400, Math.round((line.fontSize || averageSize) * 20)));
+          const paragraphProperties = '<w:spacing w:before="' + beforeTwips + '" w:after="0" w:line="' + lineTwips + '" w:lineRule="exact"/>' +
+            '<w:ind w:left="' + leftTwips + '" w:right="0"/>' +
             (rtl ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>');
           const runs = line.runs.map(run => {
             const size = Math.max(12, Math.min(96, Math.round((run.fontSize || averageSize) * 2)));
@@ -3336,8 +3345,12 @@ function App() {
         };
 
         const bodyParts = [];
-        pages.forEach((pageLines, index) => {
-          for (const line of pageLines) bodyParts.push(makeParagraph(line));
+        pages.forEach((page, index) => {
+          let previousY = null;
+          for (const line of page.lines) {
+            bodyParts.push(makeParagraph(line, page.height, previousY));
+            previousY = line.y;
+          }
           if (index < pages.length - 1) bodyParts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
         });
         const pageWidthTwips = Math.max(7200, Math.round(firstPageWidth * 20));
@@ -3364,7 +3377,7 @@ function App() {
           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
           '<w:body>' + bodyParts.join("") +
           '<w:sectPr><w:pgSz w:w="' + pageWidthTwips + '" w:h="' + pageHeightTwips + '"' + orientation + '/>' +
-          '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/>' +
+          '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/>' +
           '</w:sectPr></w:body></w:document>'
         );
         zip.folder("word").file("styles.xml",
@@ -3388,7 +3401,7 @@ function App() {
         if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
           title: "PDF converted to editable Word!",
-          detail: 'Extracted editable text from ' + pdf.numPages + ' page(s). Text is organized into positioned lines with approximate font sizes, bold and italic styling, page breaks, and right-to-left paragraph direction for Arabic. Images, complex tables, and exact page layout may still need manual adjustment.',
+          detail: 'Created editable text with page-sized layout, source-based horizontal indentation and vertical spacing, approximate font sizes, bold/italic styling, and RTL paragraph direction. Non-text artwork, logos, and complex table borders are not recreated and may need manual adjustment.',
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
           downloadLabel: "Download editable Word document",
