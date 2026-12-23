@@ -3253,8 +3253,7 @@ function App() {
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;")
           .replace(/'/g, "&apos;");
-
-        const paragraphs = [];
+        const pages = [];
         let extractedCharacters = 0;
         let firstPageWidth = 612;
         let firstPageHeight = 792;
@@ -3266,63 +3265,292 @@ function App() {
             firstPageWidth = viewport.width;
             firstPageHeight = viewport.height;
           }
+          const content = await page.getTextContent();
+          const lines = [];
 
-          const textContent = await page.getTextContent();
-          let line = "";
-          const flushLine = () => {
-            const value = line.replace(/[\t ]+/g, " ").trim();
-            if (value) {
-              paragraphs.push(value);
-              extractedCharacters += value.length;
+          for (const item of content.items) {
+            if (!item || typeof item.str !== "string" || !item.str.trim()) continue;
+            const transform = item.transform || [1, 0, 0, 1, 0, 0];
+            const x = Number(transform[4]) || 0;
+            const y = Number(transform[5]) || 0;
+            const fontSize = Math.max(6, Math.min(48, Math.abs(Number(transform[3]) || Number(item.height) || 11)));
+            let line = lines.find(candidate => Math.abs(candidate.y - y) <= Math.max(2, fontSize * 0.28));
+            if (!line) {
+              line = { y, items: [] };
+              lines.push(line);
             }
-            line = "";
-          };
-
-          for (const item of textContent.items) {
-            if (!item || typeof item.str !== "string") continue;
-            const value = item.str;
-            if (value) {
-              if (line && !/\s$/.test(line) && !/^\s/.test(value)) line += " ";
-              line += value;
-            }
-            if (item.hasEOL) flushLine();
+            line.items.push({
+              str: item.str,
+              x,
+              width: Number(item.width) || 0,
+              fontSize,
+              bold: /bold|black|heavy|demi/i.test(String(item.fontName || "")),
+              italic: /italic|oblique/i.test(String(item.fontName || "")),
+              fontName: String(item.fontName || ""),
+              height: Number(item.height) || fontSize
+            });
           }
-          flushLine();
-          page.cleanup();
 
-          if (pageNumber < pdf.numPages) paragraphs.push(null);
+          lines.sort((a, b) => b.y - a.y);
+          const pageLines = lines.map(line => {
+            line.items.sort((a, b) => a.x - b.x);
+            const runs = [];
+            let previous = null;
+            for (const item of line.items) {
+              let value = item.str;
+              if (previous) {
+                const gap = item.x - (previous.x + previous.width);
+                if (gap > Math.max(2, item.fontSize * 0.22) && !/^\\s/.test(value) && !/\\s$/.test(previous.str)) runs.push({ str: " ", fontSize: item.fontSize });
+              }
+              runs.push(item);
+              previous = item;
+            }
+            const text = runs.map(run => run.str).join("");
+            extractedCharacters += text.length;
+            return { runs, text, y: line.y, x: line.items.length ? Math.min(...line.items.map(item => item.x)) : 0, fontSize: line.items.reduce((sum, item) => sum + item.fontSize, 0) / Math.max(1, line.items.length), sourceItems: line.items };
+          }).filter(line => line.text.trim());
+
+          // Repeated text-column anchors are reconstructed as native Word tables.
+          const tableRegions = [];
+          let candidate = [];
+          const alignedRows = (a, b) => a.sourceItems.length === b.sourceItems.length && a.sourceItems.length >= 2 && a.sourceItems.length <= 8 &&
+            a.sourceItems.every((item, index) => Math.abs(item.x - b.sourceItems[index].x) <= 14);
+          const flushTableCandidate = () => {
+            if (candidate.length >= 2) tableRegions.push({ start: candidate[0], rows: candidate });
+            candidate = [];
+          };
+          for (const line of pageLines) {
+            const previous = candidate[candidate.length - 1];
+            const closeVertically = previous && Math.abs(previous.y - line.y) <= Math.max(42, line.fontSize * 3.2);
+            if (previous && closeVertically && alignedRows(previous, line)) candidate.push(line);
+            else {
+              flushTableCandidate();
+              if (line.sourceItems.length >= 2 && line.sourceItems.length <= 8) candidate.push(line);
+            }
+          }
+          flushTableCandidate();
+          pages.push({ lines: pageLines, tables: tableRegions, width: viewport.width, height: viewport.height });
+          page.cleanup();
         }
 
         if (!extractedCharacters) {
           throw new Error("No selectable text was found. This PDF may contain scanned images; run OCR PDF first, then convert the searchable PDF to Word.");
         }
 
-        const makeParagraph = value => {
-          const rtl = /[\u0590-\u08FF]/.test(value);
-          const direction = rtl ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>';
-          const runDirection = rtl ? '<w:rtl/>' : "";
-          return '<w:p><w:pPr><w:spacing w:after="120"/>' + direction +
-            '</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' +
-            '<w:sz w:val="22"/><w:szCs w:val="22"/>' + runDirection +
-            '</w:rPr><w:t xml:space="preserve">' + xmlEscape(value) +
-            '</w:t></w:r></w:p>';
+        const makeParagraph = (line, pageHeight, previousY) => {
+          const rtl = /[\u0590-\u08FF]/.test(line.text);
+          const averageSize = line.runs.reduce((sum, run) => sum + (run.fontSize || 11), 0) / Math.max(1, line.runs.length);
+          // Recreate the source page's vertical rhythm and horizontal origin instead
+          // of stacking every extracted line with the same paragraph spacing.
+          const topGap = previousY == null
+            ? Math.max(0, pageHeight - line.y - line.fontSize)
+            : Math.max(0, previousY - line.y - line.fontSize);
+          const beforeTwips = Math.max(0, Math.min(30000, Math.round(topGap * 20)));
+          const leftTwips = Math.max(0, Math.min(20000, Math.round(line.x * 20)));
+          const lineTwips = Math.max(120, Math.min(2400, Math.round((line.fontSize || averageSize) * 20)));
+          const paragraphProperties = '<w:spacing w:before="' + beforeTwips + '" w:after="0" w:line="' + lineTwips + '" w:lineRule="exact"/>' +
+            '<w:ind w:left="' + leftTwips + '" w:right="0"/>' +
+            (rtl ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>');
+          const runs = line.runs.map(run => {
+            const size = Math.max(12, Math.min(96, Math.round((run.fontSize || averageSize) * 2)));
+            const runProperties = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' +
+              '<w:sz w:val="' + size + '"/><w:szCs w:val="' + size + '"/>' +
+              (run.bold ? '<w:b/><w:bCs/>' : '') +
+              (run.italic ? '<w:i/><w:iCs/>' : '') +
+              (rtl ? '<w:rtl/>' : '') +
+              '</w:rPr>';
+            return '<w:r>' + runProperties + '<w:t xml:space="preserve">' + xmlEscape(run.str) + '</w:t></w:r>';
+          }).join("");
+          return '<w:p><w:pPr>' + paragraphProperties + '</w:pPr>' + runs + '</w:p>';
         };
 
-        const bodyXml = paragraphs.map(value =>
-          value === null
-            ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
-            : makeParagraph(value)
-        ).join("");
-
+        // Preserve every visual element in the original pages, then provide a
+        // separate editable text section instead of sacrificing either requirement.
+        const zip = new JSZip();
+        const wordFolder = zip.folder("word");
+        const mediaFolder = wordFolder.folder("media");
+        const imageRelationships = [];
+        const visualPageParts = [];
+        for (let index = 0; index < pages.length; index++) {
+          const page = await pdf.getPage(index + 1);
+          const viewport = page.getViewport({ scale: 2 });
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          const context = canvas.getContext("2d", { alpha: false });
+          if (!context) throw new Error("Your browser could not create a page image.");
+          context.fillStyle = "#ffffff";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: context, viewport }).promise;
+          const blob = await new Promise((resolve, reject) => canvas.toBlob(
+            value => value ? resolve(value) : reject(new Error("Could not render page " + (index + 1) + ".")),
+            "image/png"
+          ));
+          const imageName = "page-" + (index + 1) + ".png";
+          mediaFolder.file(imageName, new Uint8Array(await blob.arrayBuffer()));
+          const relId = "rIdPageImage" + (index + 1);
+          imageRelationships.push('<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + imageName + '"/>');
+          const cx = Math.round(pages[index].width * 12700);
+          const cy = Math.round(pages[index].height * 12700);
+          visualPageParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + (index + 1) + '" name="Original PDF page ' + (index + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (index + 1) + '" name="' + imageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+          if (index < pages.length - 1) visualPageParts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+          canvas.width = 0;
+          canvas.height = 0;
+          page.cleanup();
+        }
+        // Rebuild image placements from the PDF graphics-state transform stack.
+        // Word anchors are page-relative; rotated/sheared images fall back to the
+        // editable image gallery because DrawingML rotation needs a full matrix.
+        const positionedImageParts = Array.from({ length: pages.length }, () => []);
+        const extractedImageParts = [];
+        let extractedImageCount = 0;
+        const seenImageKeys = new Set();
+        for (let pageIndex = 0; pageIndex < pdf.numPages; pageIndex++) {
+          const page = await pdf.getPage(pageIndex + 1);
+          let operatorList;
+          try { operatorList = await page.getOperatorList(); } catch { page.cleanup(); continue; }
+          const imageOps = new Set([pdfjsLib.OPS.paintImageXObject, pdfjsLib.OPS.paintJpegXObject, pdfjsLib.OPS.paintInlineImageXObject].filter(value => typeof value === "number"));
+          const saveOp = pdfjsLib.OPS.save, restoreOp = pdfjsLib.OPS.restore, transformOp = pdfjsLib.OPS.transform;
+          let ctm = [1, 0, 0, 1, 0, 0];
+          const graphicsStack = [];
+          const multiplyMatrix = (m, n) => [
+            m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+            m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+            m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]
+          ];
+          for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex++) {
+            const fn = operatorList.fnArray[opIndex];
+            const args = operatorList.argsArray[opIndex] || [];
+            if (fn === saveOp) { graphicsStack.push(ctm.slice()); continue; }
+            if (fn === restoreOp) { if (graphicsStack.length) ctm = graphicsStack.pop(); continue; }
+            if (fn === transformOp && args.length >= 6) {
+              ctm = multiplyMatrix(ctm, args.slice(0, 6).map(Number));
+              continue;
+            }
+            if (!imageOps.has(fn)) continue;
+            const imageArg = (operatorList.argsArray[opIndex] || [])[0];
+            if (!imageArg) continue;
+            const imageKey = pageIndex + ":" + (typeof imageArg === "string" ? imageArg : "inline-" + opIndex);
+            if (seenImageKeys.has(imageKey)) continue;
+            seenImageKeys.add(imageKey);
+            try {
+              // PDF.js exposes XObject images by object id, but inline images
+              // are passed directly as objects in the operator arguments.
+              const imageObject = typeof imageArg === "string"
+                ? await new Promise((resolve, reject) => {
+                    try { page.objs.get(imageArg, item => item ? resolve(item) : reject(new Error("Image object unavailable"))); }
+                    catch (error) { reject(error); }
+                  })
+                : imageArg;
+              const imageWidth = Number(imageObject.width) || Number(imageObject.bitmap && imageObject.bitmap.width) || 0;
+              const imageHeight = Number(imageObject.height) || Number(imageObject.bitmap && imageObject.bitmap.height) || 0;
+              if (!imageWidth || !imageHeight || imageWidth * imageHeight > 16000000) continue;
+              const imageCanvas = document.createElement("canvas"); imageCanvas.width = imageWidth; imageCanvas.height = imageHeight;
+              const imageContext = imageCanvas.getContext("2d"); if (!imageContext) continue;
+              if (imageObject.bitmap) {
+                imageContext.drawImage(imageObject.bitmap, 0, 0, imageWidth, imageHeight);
+              } else if (imageObject.data) {
+                const source = imageObject.data;
+                const pixelCount = imageWidth * imageHeight;
+                const rgba = new Uint8ClampedArray(pixelCount * 4);
+                // PDF.js image kinds: 1=grayscale, 2=RGB, 3=RGBA.
+                // Also accept already-expanded RGBA buffers.
+                if (source.length >= pixelCount * 4) {
+                  rgba.set(source.subarray ? source.subarray(0, pixelCount * 4) : Array.from(source).slice(0, pixelCount * 4));
+                } else if (source.length === pixelCount * 3) {
+                  for (let pixel = 0; pixel < pixelCount; pixel++) {
+                    const from = pixel * 3, to = pixel * 4;
+                    rgba[to] = source[from]; rgba[to + 1] = source[from + 1]; rgba[to + 2] = source[from + 2]; rgba[to + 3] = 255;
+                  }
+                } else if (source.length === pixelCount) {
+                  for (let pixel = 0; pixel < pixelCount; pixel++) {
+                    const value = source[pixel], to = pixel * 4;
+                    rgba[to] = value; rgba[to + 1] = value; rgba[to + 2] = value; rgba[to + 3] = 255;
+                  }
+                } else {
+                  continue;
+                }
+                imageContext.putImageData(new ImageData(rgba, imageWidth, imageHeight), 0, 0);
+              } else {
+                continue;
+              }
+              const imageBlob = await new Promise((resolve, reject) => imageCanvas.toBlob(value => value ? resolve(value) : reject(new Error("Image encoding failed")), "image/png"));
+              const assetNumber = ++extractedImageCount; const assetName = "extracted-image-" + assetNumber + ".png";
+              mediaFolder.file(assetName, new Uint8Array(await imageBlob.arrayBuffer()));
+              const relId = "rIdExtractedImage" + assetNumber;
+              imageRelationships.push('<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + assetName + '"/>');
+              // The PDF image is painted through the current CTM. Reconstruct
+              // its axis-aligned page-space bounding box and use a page-relative
+              // Word anchor so it overlays the matching visual page.
+              const [ma, mb, mc, md, me, mf] = ctm;
+              const axisAligned = Math.abs(mb) < 0.001 && Math.abs(mc) < 0.001;
+              const x0 = me, x1 = me + ma, y0 = mf, y1 = mf + md;
+              const leftPt = Math.min(x0, x1), rightPt = Math.max(x0, x1);
+              const bottomPt = Math.min(y0, y1), topPt = Math.max(y0, y1);
+              const pageHeightPt = pages[pageIndex].height;
+              const cx = Math.max(1, Math.round(Math.abs(ma) * 914400));
+              const cy = Math.max(1, Math.round(Math.abs(md) * 914400));
+              const xEmu = Math.round(leftPt * 914400), yEmu = Math.round((pageHeightPt - topPt) * 914400);
+              const imageDrawing = '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (1000 + assetNumber) + '" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + xEmu + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>' + yEmu + '</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + (1000 + assetNumber) + '" name="PDF image ' + assetNumber + ' from page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (1000 + assetNumber) + '" name="' + assetName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
+              if (axisAligned && cx > 0 && cy > 0) {
+                positionedImageParts[pageIndex].push(imageDrawing);
+              } else {
+                const scale = Math.min((5.8 * 914400) / (imageWidth * 9525), (7.5 * 914400) / (imageHeight * 9525), 1);
+                const fallbackCx = Math.max(1, Math.round(imageWidth * 9525 * scale)), fallbackCy = Math.max(1, Math.round(imageHeight * 9525 * scale));
+                extractedImageParts.push('<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + fallbackCx + '" cy="' + fallbackCy + '"/><wp:docPr id="' + (1000 + assetNumber) + '" name="Extracted PDF image ' + assetNumber + ' from page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (1000 + assetNumber) + '" name="' + assetName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + fallbackCx + '" cy="' + fallbackCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+              }
+              imageCanvas.width = 0; imageCanvas.height = 0;
+            } catch (imageError) { console.warn("Could not extract embedded PDF image:", imageError); }
+          }
+          page.cleanup();
+        }
+        const editableParts = [
+          '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>Editable text version</w:t></w:r></w:p>',
+          '<w:p><w:r><w:t>The following pages contain editable text extracted from the original PDF. The visual copy is in the first section.</w:t></w:r></w:p>'
+        ];
+        if (extractedImageParts.length) {
+          editableParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>Extracted images — individually editable</w:t></w:r></w:p>');
+          editableParts.push('<w:p><w:r><w:t>Extracted raster images are separate Word objects. Their original page positions are not reconstructed here.</w:t></w:r></w:p>');
+          editableParts.push(...extractedImageParts);
+        }
+        pages.forEach((page, index) => {
+          editableParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>Page ' + (index + 1) + ' — editable text</w:t></w:r></w:p>');
+          if (positionedImageParts[index] && positionedImageParts[index].length) {
+            editableParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>' + positionedImageParts[index].join("") + '</w:p>');
+          }
+          let previousY = null;
+          let lineIndex = 0;
+          while (lineIndex < page.lines.length) {
+            const table = (page.tables || []).find(region => region.start === page.lines[lineIndex]);
+            if (table) {
+              const rowsXml = table.rows.map(row => '<w:tr>' + row.sourceItems.map(item => {
+                const rtlCell = /[\\u0590-\\u08FF]/.test(item.str);
+                const size = Math.max(12, Math.min(96, Math.round(item.fontSize * 2)));
+                const run = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="' + size + '"/>' +
+                  (item.bold ? '<w:b/><w:bCs/>' : '') +
+                  (item.italic ? '<w:i/><w:iCs/>' : '') +
+                  (rtlCell ? '<w:rtl/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEscape(item.str) + '</w:t></w:r>';
+                return '<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p><w:pPr>' + (rtlCell ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>') + '</w:pPr>' + run + '</w:p></w:tc>';
+              }).join('') + '</w:tr>').join('');
+              editableParts.push('<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="808080"/><w:left w:val="single" w:sz="4" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:color="808080"/><w:right w:val="single" w:sz="4" w:color="808080"/><w:insideH w:val="single" w:sz="4" w:color="B0B0B0"/><w:insideV w:val="single" w:sz="4" w:color="B0B0B0"/></w:tblBorders></w:tblPr>' + rowsXml + '</w:tbl>');
+              lineIndex += table.rows.length;
+              previousY = null;
+              continue;
+            }
+            const line = page.lines[lineIndex++];
+            editableParts.push(makeParagraph(line, page.height, previousY));
+            previousY = line.y;
+          }
+        });
         const pageWidthTwips = Math.max(7200, Math.round(firstPageWidth * 20));
         const pageHeightTwips = Math.max(7200, Math.round(firstPageHeight * 20));
         const orientation = pageWidthTwips > pageHeightTwips ? ' w:orient="landscape"' : "";
-        const zip = new JSZip();
         zip.file("[Content_Types].xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
           '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Default Extension="png" ContentType="image/png"/>' +
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
           '</Types>'
@@ -3333,39 +3561,38 @@ function App() {
           '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
           '</Relationships>'
         );
-        zip.folder("word").file("document.xml",
+        wordFolder.file("document.xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-          '<w:body>' + bodyXml +
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+          '<w:body>' + visualPageParts.join("") + editableParts.join("") +
           '<w:sectPr><w:pgSz w:w="' + pageWidthTwips + '" w:h="' + pageHeightTwips + '"' + orientation + '/>' +
-          '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/>' +
+          '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/>' +
           '</w:sectPr></w:body></w:document>'
         );
-        zip.folder("word").file("styles.xml",
+        wordFolder.file("styles.xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-          '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>' +
-          '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>' +
-          '</w:style></w:styles>'
+          '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr></w:style></w:styles>'
         );
-        zip.folder("word").folder("_rels").file("document.xml.rels",
+        wordFolder.folder("_rels").file("document.xml.rels",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          imageRelationships.join("") +
           '</Relationships>'
         );
-
         const output = await zip.generateAsync({
           type: "blob",
           mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           compression: "DEFLATE"
         });
+        if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
-          title: "PDF converted to Word!",
-          detail: `Extracted text from ${pdf.numPages} page(s). Paragraphs and page breaks are preserved, with right-to-left direction applied to Arabic text. Complex layouts, images, tables, and exact typography may need manual adjustment in Word.`,
+          title: "PDF converted to editable Word!",
+          detail: 'The document includes full-page visual copies and a separate editable text section. Axis-aligned embedded raster images are reinserted as movable Word pictures at page-relative positions estimated from the PDF graphics transform. Rotated or sheared images are listed separately. Some aligned text regions may be reconstructed as native Word tables using a heuristic detector; vector shapes are not yet independently reconstructed.',
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
-          downloadLabel: "Download Word document",
+          downloadLabel: "Download editable Word document",
           anotherLabel: "Convert another PDF"
         });
       } else if (name === "PDF to PNG") {
