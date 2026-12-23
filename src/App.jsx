@@ -3241,6 +3241,8 @@ function App() {
     setNewToolError("");
     setNewToolResult(null);
     let pdf;
+    let wordOcrWorker;
+    let wordOcrPageCount = 0;
     try {
       const bytes = new Uint8Array(await newToolFile.arrayBuffer());
       if (name === "PDF to Word") {
@@ -3292,6 +3294,49 @@ function App() {
           }
 
           lines.sort((a, b) => b.y - a.y);
+          // Automatically OCR pages that have no usable embedded text. This is
+          // page-by-page, so mixed PDFs keep their native text and OCR only scans.
+          if (!lines.some(line => line.items.some(item => item.str.trim().length > 0))) {
+            if (!wordOcrWorker) wordOcrWorker = await createWorker("ara+eng");
+            const ocrScale = 2.5;
+            const ocrViewport = page.getViewport({ scale: ocrScale });
+            const ocrCanvas = document.createElement("canvas");
+            ocrCanvas.width = Math.ceil(ocrViewport.width);
+            ocrCanvas.height = Math.ceil(ocrViewport.height);
+            const ocrContext = ocrCanvas.getContext("2d", { willReadFrequently: true });
+            if (!ocrContext) throw new Error("Your browser could not create an OCR canvas for page " + pageNumber + ".");
+            await page.render({ canvasContext: ocrContext, viewport: ocrViewport }).promise;
+            const recognition = await wordOcrWorker.recognize(ocrCanvas);
+            const words = (recognition.data.words || []).filter(word =>
+              word.text && word.text.trim() && word.confidence >= 25 && word.bbox
+            );
+            const ocrLines = [];
+            for (const word of words) {
+              const x = word.bbox.x0 / ocrScale;
+              const y = viewport.height - word.bbox.y1 / ocrScale;
+              const fontSize = Math.max(6, Math.min(48, (word.bbox.y1 - word.bbox.y0) / ocrScale));
+              let target = ocrLines.find(candidate => Math.abs(candidate.y - y) <= Math.max(3, fontSize * 0.55));
+              if (!target) {
+                target = { y, items: [] };
+                ocrLines.push(target);
+              }
+              target.items.push({
+                str: word.text.trim(),
+                x,
+                width: Math.max(0, (word.bbox.x1 - word.bbox.x0) / ocrScale),
+                fontSize,
+                bold: false,
+                italic: false,
+                fontName: "OCR",
+                height: fontSize
+              });
+            }
+            lines.push(...ocrLines);
+            wordOcrPageCount++;
+            ocrCanvas.width = 0;
+            ocrCanvas.height = 0;
+          }
+
           const pageLines = lines.map(line => {
             line.items.sort((a, b) => a.x - b.x);
             const runs = [];
@@ -3334,7 +3379,7 @@ function App() {
         }
 
         if (!extractedCharacters) {
-          throw new Error("No selectable text was found. This PDF may contain scanned images; run OCR PDF first, then convert the searchable PDF to Word.");
+          throw new Error("No readable text could be recognized in this PDF. The pages may be blank, heavily degraded, or written in a language not supported by the current OCR models.");
         }
 
         const makeParagraph = (line, pageHeight, previousY) => {
@@ -3676,6 +3721,7 @@ function App() {
       console.error(name + " error:", err);
       setNewToolError(err.message || "Could not process this PDF.");
     } finally {
+      if (wordOcrWorker) { try { await wordOcrWorker.terminate(); } catch {} }
       if (pdf) { try { await pdf.destroy(); } catch {} }
       setLoading("");
     }
