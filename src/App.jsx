@@ -26,7 +26,7 @@ const tools = [
   { name: "Merge PDF", desc: "Combine multiple PDF files into one.", icon: Files, target: "merge", active: true },
   { name: "Split PDF", desc: "Separate pages into individual files.", icon: Scissors, target: "split", active: true },
   { name: "Compress PDF", desc: "Reduce PDF file size easily.", icon: Minimize2, target: "compress", active: true },
-  { name: "PDF to Word", desc: "Convert PDF documents into Word.", icon: FileText },
+  { name: "PDF to Word", desc: "Convert PDF documents into Word.", icon: FileText, ready: true },
   { name: "PDF to PowerPoint", desc: "Convert PDF pages into slides.", icon: FileText },
   { name: "PDF to Excel", desc: "Extract PDF tables into Excel.", icon: FileText },
   { name: "Word to PDF", desc: "Convert Word documents into PDF.", icon: FileText },
@@ -3232,7 +3232,7 @@ function App() {
   async function runNewTool() {
     if (loading || !newToolFile || !selectedTool) return;
     const name = selectedTool.name;
-    const implementedTools = ["PDF to PNG", "Add Page Numbers", "Watermark PDF", "Crop PDF", "Resize PDF", "Remove Pages", "Edit Metadata"];
+    const implementedTools = ["PDF to Word", "PDF to PNG", "Add Page Numbers", "Watermark PDF", "Crop PDF", "Resize PDF", "Remove Pages", "Edit Metadata"];
     if (!implementedTools.includes(name)) {
       setNewToolError("This tool is not available yet. It has been disabled until its full processing workflow is implemented.");
       return;
@@ -3243,7 +3243,132 @@ function App() {
     let pdf;
     try {
       const bytes = new Uint8Array(await newToolFile.arrayBuffer());
-      if (name === "PDF to PNG") {
+      if (name === "PDF to Word") {
+        pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+        if (!pdf.numPages) throw new Error("This PDF contains no pages.");
+
+        const xmlEscape = value => String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&apos;");
+
+        const paragraphs = [];
+        let extractedCharacters = 0;
+        let firstPageWidth = 612;
+        let firstPageHeight = 792;
+
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+          const page = await pdf.getPage(pageNumber);
+          const viewport = page.getViewport({ scale: 1 });
+          if (pageNumber === 1) {
+            firstPageWidth = viewport.width;
+            firstPageHeight = viewport.height;
+          }
+
+          const textContent = await page.getTextContent();
+          let line = "";
+          const flushLine = () => {
+            const value = line.replace(/[\t ]+/g, " ").trim();
+            if (value) {
+              paragraphs.push(value);
+              extractedCharacters += value.length;
+            }
+            line = "";
+          };
+
+          for (const item of textContent.items) {
+            if (!item || typeof item.str !== "string") continue;
+            const value = item.str;
+            if (value) {
+              if (line && !/\s$/.test(line) && !/^\s/.test(value)) line += " ";
+              line += value;
+            }
+            if (item.hasEOL) flushLine();
+          }
+          flushLine();
+          page.cleanup();
+
+          if (pageNumber < pdf.numPages) paragraphs.push(null);
+        }
+
+        if (!extractedCharacters) {
+          throw new Error("No selectable text was found. This PDF may contain scanned images; run OCR PDF first, then convert the searchable PDF to Word.");
+        }
+
+        const makeParagraph = value => {
+          const rtl = /[\u0590-\u08FF]/.test(value);
+          const direction = rtl ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>';
+          const runDirection = rtl ? '<w:rtl/>' : "";
+          return '<w:p><w:pPr><w:spacing w:after="120"/>' + direction +
+            '</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' +
+            '<w:sz w:val="22"/><w:szCs w:val="22"/>' + runDirection +
+            '</w:rPr><w:t xml:space="preserve">' + xmlEscape(value) +
+            '</w:t></w:r></w:p>';
+        };
+
+        const bodyXml = paragraphs.map(value =>
+          value === null
+            ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+            : makeParagraph(value)
+        ).join("");
+
+        const pageWidthTwips = Math.max(7200, Math.round(firstPageWidth * 20));
+        const pageHeightTwips = Math.max(7200, Math.round(firstPageHeight * 20));
+        const orientation = pageWidthTwips > pageHeightTwips ? ' w:orient="landscape"' : "";
+        const zip = new JSZip();
+        zip.file("[Content_Types].xml",
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+          '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+          '</Types>'
+        );
+        zip.folder("_rels").file(".rels",
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+          '</Relationships>'
+        );
+        zip.folder("word").file("document.xml",
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+          '<w:body>' + bodyXml +
+          '<w:sectPr><w:pgSz w:w="' + pageWidthTwips + '" w:h="' + pageHeightTwips + '"' + orientation + '/>' +
+          '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/>' +
+          '</w:sectPr></w:body></w:document>'
+        );
+        zip.folder("word").file("styles.xml",
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+          '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>' +
+          '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr>' +
+          '</w:style></w:styles>'
+        );
+        zip.folder("word").folder("_rels").file("document.xml.rels",
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          '</Relationships>'
+        );
+
+        const output = await zip.generateAsync({
+          type: "blob",
+          mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          compression: "DEFLATE"
+        });
+        setNewToolResult({
+          title: "PDF converted to Word!",
+          detail: `Extracted text from ${pdf.numPages} page(s). Paragraphs and page breaks are preserved, with right-to-left direction applied to Arabic text. Complex layouts, images, tables, and exact typography may need manual adjustment in Word.`,
+          blob: output,
+          filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
+          downloadLabel: "Download Word document",
+          anotherLabel: "Convert another PDF"
+        });
+      } else if (name === "PDF to PNG") {
         pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
         const zip = new JSZip();
         for (let n = 1; n <= pdf.numPages; n++) {
