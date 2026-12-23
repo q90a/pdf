@@ -3,7 +3,7 @@ name: KivPDF Build Check
 
 on:
   push:
-    branches: [main]
+    branches: [main, i18n/full-localization-26-languages]
   pull_request:
     branches: [main]
 
