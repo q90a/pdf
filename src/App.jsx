@@ -1240,6 +1240,40 @@ function App() {
     supplementalUiKeys.forEach((key, index) => { dictionary[key] = entries[index]; });
   });
 
+  
+const finalUiKeys = ["SIMPLE. FAST. SECURE.","All your PDF tools.","One simple place.","Explore PDF Tools","Easy to use","Free tools","No complicated setup","No tools found. Try another search."];
+const finalUiTranslations = {
+"Español":["SIMPLE. RÁPIDO. SEGURO.","Todas tus herramientas PDF.","Un solo lugar.","Explorar herramientas PDF","Fácil de usar","Herramientas gratis","Sin configuración complicada","No se encontraron herramientas. Prueba otra búsqueda."],
+"Français":["SIMPLE. RAPIDE. SÉCURISÉ.","Tous vos outils PDF.","Un seul endroit.","Explorer les outils PDF","Facile à utiliser","Outils gratuits","Aucune configuration compliquée","Aucun outil trouvé. Essayez une autre recherche."],
+"Deutsch":["EINFACH. SCHNELL. SICHER.","Alle deine PDF-Werkzeuge.","Ein einfacher Ort.","PDF-Werkzeuge entdecken","Einfach zu bedienen","Kostenlose Werkzeuge","Keine komplizierte Einrichtung","Keine Werkzeuge gefunden. Versuche eine andere Suche."],
+"Italiano":["SEMPLICE. VELOCE. SICURO.","Tutti i tuoi strumenti PDF.","Un unico posto.","Esplora gli strumenti PDF","Facile da usare","Strumenti gratuiti","Nessuna configurazione complicata","Nessuno strumento trovato. Prova un'altra ricerca."],
+"Português":["SIMPLES. RÁPIDO. SEGURO.","Todas as suas ferramentas PDF.","Tudo em um só lugar.","Explorar ferramentas PDF","Fácil de usar","Ferramentas grátis","Sem configuração complicada","Nenhuma ferramenta encontrada. Tente outra pesquisa."],
+"العربية":["بسيط. سريع. آمن.","كل أدوات PDF التي تحتاجها.","مكان واحد بسيط.","استكشف أدوات PDF","سهل الاستخدام","أدوات مجانية","دون إعداد معقد","لم يتم العثور على أدوات. جرّب بحثاً آخر."],
+"日本語":["シンプル。高速。安全。","すべてのPDFツール。","ひとつの場所で。","PDFツールを見る","使いやすい","無料ツール","複雑な設定は不要","ツールが見つかりません。別の語句で検索してください。"],
+"Русский":["ПРОСТО. БЫСТРО. БЕЗОПАСНО.","Все инструменты PDF.","Всё в одном месте.","Все инструменты PDF","Просто использовать","Бесплатные инструменты","Без сложной настройки","Инструменты не найдены. Попробуйте другой запрос."],
+"한국어":["간편하게. 빠르게. 안전하게.","모든 PDF 도구를.","한곳에서 간편하게.","PDF 도구 둘러보기","사용하기 쉬움","무료 도구","복잡한 설정 없음","도구를 찾을 수 없습니다. 다른 검색어를 입력하세요."],
+"中文 (简体)":["简单。快速。安全。","你需要的所有 PDF 工具。","尽在一处。","探索 PDF 工具","易于使用","免费工具","无需复杂设置","未找到工具。请尝试其他搜索词。"],
+"中文 (繁體)":["簡單。快速。安全。","你需要的所有 PDF 工具。","集中於一處。","探索 PDF 工具","容易使用","免費工具","無需複雜設定","找不到工具。請嘗試其他搜尋詞。"],
+"Български":["ЛЕСНО. БЪРЗО. СИГУРНО.","Всички ваши PDF инструменти.","На едно място.","Разгледайте PDF инструментите","Лесно за използване","Безплатни инструменти","Без сложна настройка","Няма намерени инструменти. Опитайте друго търсене."],
+"Català":["SIMPLE. RÀPID. SEGUR.","Totes les eines PDF que necessites.","Tot en un sol lloc.","Explora les eines PDF","Fàcil d'utilitzar","Eines gratuïtes","Sense configuracions complicades","No s'ha trobat cap eina. Prova una altra cerca."],
+"Nederlands":["EENVOUDIG. SNEL. VEILIG.","Al je PDF-hulpmiddelen.","Alles op één plek.","PDF-tools ontdekken","Eenvoudig in gebruik","Gratis tools","Geen ingewikkelde installatie","Geen tools gevonden. Probeer een andere zoekopdracht."],
+"Ελληνικά":["ΑΠΛΑ. ΓΡΗΓΟΡΑ. ΑΣΦΑΛΗ.","Όλα τα εργαλεία PDF που χρειάζεστε.","Σε ένα μέρος.","Εξερεύνηση εργαλείων PDF","Εύκολο στη χρήση","Δωρεάν εργαλεία","Χωρίς περίπλοκη ρύθμιση","Δεν βρέθηκαν εργαλεία. Δοκιμάστε άλλη αναζήτηση."],
+"हिन्दी":["सरल। तेज़। सुरक्षित।","आपके सभी PDF टूल।","एक ही जगह।","PDF टूल देखें","उपयोग में आसान","मुफ़्त टूल","जटिल सेटअप नहीं","कोई टूल नहीं मिला। दूसरी खोज आज़माएँ।"],
+"Bahasa Indonesia":["SEDERHANA. CEPAT. AMAN.","Semua alat PDF yang Anda butuhkan.","Satu tempat yang praktis.","Jelajahi Alat PDF","Mudah digunakan","Alat gratis","Tanpa pengaturan rumit","Alat tidak ditemukan. Coba pencarian lain."],
+"Bahasa Melayu":["MUDAH. PANTAS. SELAMAT.","Semua alat PDF yang anda perlukan.","Satu tempat sahaja.","Teroka Alat PDF","Mudah digunakan","Alat percuma","Tiada persediaan rumit","Tiada alat ditemui. Cuba carian lain."],
+"Polski":["PROSTO. SZYBKO. BEZPIECZNIE.","Wszystkie potrzebne narzędzia PDF.","W jednym miejscu.","Poznaj narzędzia PDF","Łatwe w użyciu","Darmowe narzędzia","Bez skomplikowanej konfiguracji","Nie znaleziono narzędzi. Spróbuj innego wyszukiwania."],
+"Svenska":["ENKELT. SNABBT. SÄKERT.","Alla dina PDF-verktyg.","På ett och samma ställe.","Utforska PDF-verktyg","Enkelt att använda","Gratisverktyg","Ingen komplicerad installation","Inga verktyg hittades. Försök med en annan sökning."],
+"ภาษาไทย":["ง่าย รวดเร็ว ปลอดภัย","เครื่องมือ PDF ทั้งหมดที่คุณต้องการ","ครบจบในที่เดียว","สำรวจเครื่องมือ PDF","ใช้งานง่าย","เครื่องมือฟรี","ไม่ต้องตั้งค่าซับซ้อน","ไม่พบเครื่องมือ ลองค้นหาใหม่"],
+"Türkçe":["BASİT. HIZLI. GÜVENLİ.","Tüm PDF araçlarınız.","Tek bir yerde.","PDF Araçlarını Keşfet","Kullanımı kolay","Ücretsiz araçlar","Karmaşık kurulum yok","Araç bulunamadı. Başka bir arama deneyin."],
+"Українська":["ПРОСТО. ШВИДКО. БЕЗПЕЧНО.","Усі ваші PDF-інструменти.","В одному місці.","Переглянути PDF-інструменти","Легко використовувати","Безкоштовні інструменти","Без складного налаштування","Інструментів не знайдено. Спробуйте інший пошук."],
+"Tiếng Việt":["ĐƠN GIẢN. NHANH. AN TOÀN.","Tất cả công cụ PDF bạn cần.","Tất cả trong một nơi.","Khám phá công cụ PDF","Dễ sử dụng","Công cụ miễn phí","Không cần thiết lập phức tạp","Không tìm thấy công cụ. Hãy thử tìm kiếm khác."],
+"Kiswahili":["RAHISI. HARAKA. SALAMA.","Zana zako zote za PDF.","Mahali pamoja rahisi.","Gundua Zana za PDF","Rahisi kutumia","Zana za bure","Hakuna usanidi mgumu","Hakuna zana zilizopatikana. Jaribu utafutaji mwingine."]
+};
+Object.entries(finalUiTranslations).forEach(([language, values]) => {
+  const dictionary = translations[language] || (translations[language] = {});
+  finalUiKeys.forEach((key, index) => { dictionary[key] = values[index]; });
+});
+
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
