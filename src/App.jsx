@@ -1240,6 +1240,11 @@ function App() {
     supplementalUiKeys.forEach((key, index) => { dictionary[key] = entries[index]; });
   });
 
+  const toolCatalogTranslations = {"العربية":{"Merge PDF":["دمج ملفات PDF","اجمع عدة ملفات PDF في ملف واحد."],"Split PDF":["تقسيم PDF","قسّم الصفحات إلى ملفات منفصلة."],"Compress PDF":["ضغط PDF","قلّل حجم ملف PDF بسهولة."],"PDF to Word":["تحويل PDF إلى Word","حوّل مستندات PDF إلى ملفات Word."],"PDF to PowerPoint":["تحويل PDF إلى PowerPoint","حوّل صفحات PDF إلى شرائح عرض."],"PDF to Excel":["تحويل PDF إلى Excel","استخرج جداول PDF إلى Excel."],"Word to PDF":["تحويل Word إلى PDF","حوّل مستندات Word إلى PDF."],"PowerPoint to PDF":["تحويل PowerPoint إلى PDF","حوّل العروض التقديمية إلى PDF."],"Excel to PDF":["تحويل Excel إلى PDF","حوّل جداول Excel إلى PDF."],"Edit PDF":["تعديل PDF","عدّل النصوص والمحتوى في ملفات PDF."],"PDF to JPG":["تحويل PDF إلى JPG","حوّل صفحات PDF إلى صور."],"JPG to PDF":["تحويل JPG إلى PDF","حوّل الصور إلى ملفات PDF."],"Sign PDF":["توقيع PDF","أضف توقيعك إلى ملف PDF."],"Watermark PDF":["علامة مائية على PDF","أضف علامة مائية إلى صفحات PDF."],"Rotate PDF":["تدوير PDF","دوّر صفحات PDF خلال ثوانٍ."],"HTML to PDF":["تحويل HTML إلى PDF","حوّل صفحات الويب وHTML إلى PDF."],"Unlock PDF":["فتح PDF","أزل القيود عن ملف PDF."],"Protect PDF":["حماية PDF","احمِ مستندات PDF الخاصة بك."],"Organize PDF":["تنظيم PDF","أعد ترتيب صفحات PDF أو احذفها."],"PDF to PDF/A":["تحويل PDF إلى PDF/A","حوّل المستندات إلى تنسيق PDF/A."],"Repair PDF":["إصلاح PDF","حاول إصلاح ملفات PDF التالفة."],"Add Page Numbers":["إضافة أرقام الصفحات","أضف أرقام الصفحات إلى ملف PDF."],"OCR PDF":["التعرّف الضوئي على PDF","تعرّف على النص داخل ملفات PDF الممسوحة ضوئياً."],"Compare PDF":["مقارنة PDF","قارن بين مستندَي PDF."],"Redact PDF":["حجب المعلومات في PDF","أخفِ المعلومات الحساسة في ملف PDF."],"Crop PDF":["اقتصاص PDF","اقتصّ هوامش صفحات PDF."],"Resize PDF":["تغيير حجم PDF","غيّر حجم صفحات PDF."],"Remove Pages":["حذف صفحات","احذف الصفحات غير المطلوبة من PDF."],"Extract Pages":["استخراج صفحات","استخرج صفحات محددة من ملف PDF."],"Flatten PDF":["تسطيح PDF","حوّل صفحات PDF إلى صور مدمجة."],"Extract Images":["استخراج الصور","استخرج الصور المضمّنة في ملف PDF."],"Edit Metadata":["تعديل البيانات الوصفية","عدّل عنوان PDF وتفاصيل المستند."]}};
+  const getToolText = (tool, field) => {
+    const pair = toolCatalogTranslations[selectedLanguage]?.[tool.name];
+    return pair ? pair[field === "name" ? 0 : 1] : (translations[selectedLanguage]?.[tool[field]] || tool[field]);
+  };
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
@@ -3018,10 +3023,12 @@ function App() {
   }
 
   useEffect(() => {
-    document.title = selectedTool ? `${selectedTool.name} - KivPDF` : "KivPDF - All-in-One PDF Tools";
+    const title = selectedTool ? getToolText(selectedTool, "name") : (selectedLanguage === "العربية" ? "أدوات KivPDF المجانية لملفات PDF" : "KivPDF - All-in-One PDF Tools");
+    const pageDescription = selectedTool ? getToolText(selectedTool, "desc") + (selectedLanguage === "العربية" ? " استخدم KivPDF عبر الإنترنت." : " Use KivPDF online.") : (selectedLanguage === "العربية" ? "أدوات مجانية وسهلة لدمج ملفات PDF وتقسيمها وضغطها وتحويلها." : "KivPDF - Free and easy online PDF tools. Merge, split, compress and convert PDF files.");
+    document.title = title + (selectedTool ? " - KivPDF" : "");
     const description = document.querySelector('meta[name="description"]');
-    if (description) description.setAttribute("content", selectedTool ? `${selectedTool.desc} Use KivPDF online.` : "KivPDF - Free and easy online PDF tools. Merge, split, compress and convert PDF files.");
-  }, [selectedTool]);
+    if (description) description.setAttribute("content", pageDescription);
+  }, [selectedTool, selectedLanguage]);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -3052,7 +3059,7 @@ function App() {
   };
   const filteredTools = tools.filter(tool =>
     (activeCategory === "All" || getToolCategory(tool.name) === activeCategory) &&
-    (tool.name + " " + tool.desc).toLowerCase().includes(toolSearch.toLowerCase())
+    (getToolText(tool, "name") + " " + getToolText(tool, "desc") + " " + tool.name + " " + tool.desc).toLowerCase().includes(toolSearch.toLowerCase())
   );
 
   return (
@@ -3327,7 +3334,7 @@ function App() {
                         fontSize: 14,
                         fontWeight: 600
                       }}>
-                        {tool.name}
+                        {getToolText(tool, "name")}
                       </span>
 
                       <ArrowRight size={15} color="#999" />
@@ -3365,7 +3372,7 @@ function App() {
         {toolPageSlug && selectedTool && (
           <div className="tool-page-toolbar">
             <button type="button" onClick={backToTools} className="tool-back-link"><ArrowRight size={16} /> All tools</button>
-            <div><span>PDF TOOLS</span><h1>{selectedTool.name}</h1><p>{selectedTool.desc}</p></div>
+            <div><span>PDF TOOLS</span><h1>{getToolText(selectedTool, "name")}</h1><p>{getToolText(selectedTool, "desc")}</p></div>
             <span className={`tool-page-status ${selectedTool.active || selectedTool.ready ? "is-ready" : ""}`}>{selectedTool.active || selectedTool.ready ? "Available" : "Coming soon"}</span>
           </div>
         )}
@@ -4227,7 +4234,7 @@ function App() {
                     minHeight: 28,
                     marginBottom: 8
                   }}>
-                    {tool.name}
+                    {getToolText(tool, "name")}
                   </h3>
                   <span style={{
                     display: "inline-flex",
@@ -4250,7 +4257,7 @@ function App() {
                     marginBottom: 15,
                     lineHeight: 1.6
                   }}>
-                    {tool.desc}
+                    {getToolText(tool, "desc")}
                   </p>
 
                   <span className="card-arrow" style={{
