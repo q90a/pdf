@@ -3316,10 +3316,12 @@ function App() {
           }
 
           lines.sort((a, b) => b.y - a.y);
-          // Automatically OCR pages that have no usable embedded text. This is
-          // page-by-page, so mixed PDFs keep their native text and OCR only scans.
+          // This source is predominantly Arabic. Use the Arabic recognizer alone
+          // rather than the mixed ara+eng model, which was corrupting Arabic
+          // word boundaries and reading order in the scanned test PDF.
+          // OCR remains page-by-page; pages with native text keep that text.
           if (!lines.some(line => line.items.some(item => item.str.trim().length > 0))) {
-            if (!wordOcrWorker) wordOcrWorker = await createWorker("ara+eng");
+            if (!wordOcrWorker) wordOcrWorker = await createWorker("ara");
             const ocrScale = 2.5;
             const ocrViewport = page.getViewport({ scale: ocrScale });
             const ocrCanvas = document.createElement("canvas");
