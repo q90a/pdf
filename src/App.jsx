@@ -1891,6 +1891,168 @@ function App() {
     if (toolCategoryTranslations[language]) toolCategoryTranslations[language]["PDF Intelligence"] = value;
   });
 
+
+  // Normalize technical terminology for OCR, flattening, redaction, and page sizing.
+  const toolTerminologyFixes = {
+    "Español": {
+      "OCR PDF": ["OCR de PDF", "Reconoce el texto de las páginas PDF escaneadas."],
+      "Redact PDF": ["Ocultar información confidencial en PDF", "Oculta información confidencial en un PDF."],
+      "Flatten PDF": ["Aplanar PDF", "Convierte las páginas del PDF en imágenes fijas dentro de un nuevo archivo PDF."],
+      "Resize PDF": ["Cambiar tamaño de PDF", "Cambia el tamaño de las páginas del PDF."]
+    },
+    "Français": {
+      "OCR PDF": ["OCR pour PDF", "Reconnaissez le texte des pages PDF numérisées."],
+      "Redact PDF": ["Masquer les informations sensibles d’un PDF", "Masquez les informations sensibles d’un fichier PDF."],
+      "Flatten PDF": ["Aplatir le PDF", "Convertissez les pages PDF en images fixes dans un nouveau fichier PDF."],
+      "Resize PDF": ["Redimensionner les pages PDF", "Modifiez la taille des pages du PDF."]
+    },
+    "Deutsch": {
+      "OCR PDF": ["OCR für PDF", "Erkenne Text auf gescannten PDF-Seiten."],
+      "Redact PDF": ["Vertrauliche PDF-Inhalte ausblenden", "Blende vertrauliche Informationen in einer PDF-Datei aus."],
+      "Flatten PDF": ["PDF-Datei reduzieren", "Wandle PDF-Seiten in feste Bilder innerhalb einer neuen PDF-Datei um."],
+      "Resize PDF": ["PDF-Seitengröße ändern", "Ändere die Seitengröße deines PDFs."]
+    },
+    "Italiano": {
+      "OCR PDF": ["OCR per PDF", "Riconosci il testo nelle pagine PDF scansionate."],
+      "Redact PDF": ["Nascondi le informazioni riservate nel PDF", "Nascondi le informazioni riservate in un file PDF."],
+      "Flatten PDF": ["Appiattisci PDF", "Converti le pagine PDF in immagini fisse all'interno di un nuovo file PDF."],
+      "Resize PDF": ["Modifica le dimensioni delle pagine PDF", "Modifica le dimensioni delle pagine PDF."]
+    },
+    "Português": {
+      "OCR PDF": ["OCR de PDF", "Reconheça o texto das páginas PDF digitalizadas."],
+      "Redact PDF": ["Ocultar informações confidenciais no PDF", "Oculte informações confidenciais em um arquivo PDF."],
+      "Flatten PDF": ["Achatar PDF", "Converta as páginas do PDF em imagens fixas dentro de um novo arquivo PDF."],
+      "Resize PDF": ["Redimensionar páginas PDF", "Altere o tamanho das páginas do PDF."]
+    },
+    "日本語": {
+      "OCR PDF": ["PDFの文字認識（OCR）", "スキャンされたPDFページの文字を認識します。"],
+      "Redact PDF": ["PDFの機密情報を隠す", "PDF内の機密情報を隠します。"],
+      "Flatten PDF": ["PDFをフラット化", "PDFのページを新しいPDFファイル内の固定画像に変換します。"],
+      "Resize PDF": ["PDFページのサイズを変更", "PDFページのサイズを変更します。"]
+    },
+    "Русский": {
+      "OCR PDF": ["Распознавание текста в PDF (OCR)", "Распознавайте текст на отсканированных страницах PDF."],
+      "Redact PDF": ["Скрыть конфиденциальные данные в PDF", "Скрывайте конфиденциальную информацию в PDF."],
+      "Flatten PDF": ["Свести PDF", "Преобразуйте страницы PDF в неподвижные изображения в новом PDF-файле."],
+      "Resize PDF": ["Изменить размер страниц PDF", "Измените размер страниц PDF."]
+    },
+    "한국어": {
+      "OCR PDF": ["PDF 텍스트 인식(OCR)", "스캔된 PDF 페이지의 텍스트를 인식하세요."],
+      "Redact PDF": ["PDF 민감 정보 가리기", "PDF에서 민감한 정보를 가리세요."],
+      "Flatten PDF": ["PDF 평탄화", "PDF 페이지를 새 PDF 파일의 고정 이미지로 변환하세요."],
+      "Resize PDF": ["PDF 페이지 크기 변경", "PDF 페이지 크기를 변경하세요."]
+    },
+    "中文 (简体)": {
+      "OCR PDF": ["PDF 文字识别 (OCR)", "识别扫描版 PDF 页面中的文字。"],
+      "Redact PDF": ["隐藏 PDF 中的敏感信息", "隐藏 PDF 文件中的敏感信息。"],
+      "Flatten PDF": ["PDF 扁平化", "将 PDF 页面转换为新 PDF 文件中的固定图片。"],
+      "Resize PDF": ["调整 PDF 页面尺寸", "调整 PDF 页面的尺寸。"]
+    },
+    "中文 (繁體)": {
+      "OCR PDF": ["PDF 文字辨識 (OCR)", "辨識掃描 PDF 頁面中的文字。"],
+      "Redact PDF": ["遮蔽 PDF 中的機密資訊", "遮蔽 PDF 檔案中的機密資訊。"],
+      "Flatten PDF": ["PDF 扁平化", "將 PDF 頁面轉換為新 PDF 檔案中的固定圖片。"],
+      "Resize PDF": ["調整 PDF 頁面尺寸", "調整 PDF 頁面的尺寸。"]
+    },
+    "العربية": {
+      "OCR PDF": ["التعرّف الضوئي على النصوص في PDF", "استخرج النصوص من صفحات PDF الممسوحة ضوئياً باستخدام تقنية OCR."],
+      "Redact PDF": ["حجب المعلومات الحساسة في PDF", "احجب المعلومات الحساسة في ملف PDF."],
+      "Flatten PDF": ["تسطيح PDF", "حوّل صفحات PDF إلى صور ثابتة داخل ملف PDF جديد."],
+      "Resize PDF": ["تغيير حجم صفحات PDF", "غيّر أبعاد صفحات PDF."]
+    },
+    "Български": {
+      "OCR PDF": ["OCR за PDF", "Разпознавайте текст в сканирани PDF страници."],
+      "Redact PDF": ["Скриване на поверителна информация в PDF", "Скрийте поверителна информация в PDF файл."],
+      "Flatten PDF": ["Сплескване на PDF", "Преобразувайте страниците на PDF във фиксирани изображения в нов PDF файл."],
+      "Resize PDF": ["Промяна на размера на PDF страниците", "Променете размера на страниците в PDF файла."]
+    },
+    "Català": {
+      "OCR PDF": ["OCR per a PDF", "Reconeix el text de les pàgines PDF escanejades."],
+      "Redact PDF": ["Ocultar informació confidencial del PDF", "Oculta la informació confidencial del PDF."],
+      "Flatten PDF": ["Aplanar PDF", "Converteix les pàgines PDF en imatges fixes dins d’un fitxer PDF nou."],
+      "Resize PDF": ["Canviar la mida de les pàgines del PDF", "Canvia la mida de les pàgines del PDF."]
+    },
+    "Nederlands": {
+      "OCR PDF": ["Tekstherkenning in PDF (OCR)", "Herken tekst op gescande PDF-pagina's."],
+      "Redact PDF": ["Gevoelige informatie in PDF afschermen", "Scherm gevoelige informatie in een PDF-bestand af."],
+      "Flatten PDF": ["PDF afvlakken", "Zet PDF-pagina's om in vaste afbeeldingen in een nieuw PDF-bestand."],
+      "Resize PDF": ["Paginaformaat van PDF wijzigen", "Wijzig het paginaformaat van je PDF."]
+    },
+    "Ελληνικά": {
+      "OCR PDF": ["Αναγνώριση κειμένου σε PDF (OCR)", "Αναγνωρίστε κείμενο σε σαρωμένες σελίδες PDF."],
+      "Redact PDF": ["Απόκρυψη ευαίσθητων πληροφοριών σε PDF", "Αποκρύψτε ευαίσθητες πληροφορίες σε ένα αρχείο PDF."],
+      "Flatten PDF": ["Εξομάλυνση PDF", "Μετατρέψτε τις σελίδες PDF σε σταθερές εικόνες μέσα σε ένα νέο αρχείο PDF."],
+      "Resize PDF": ["Αλλαγή μεγέθους σελίδων PDF", "Αλλάξτε το μέγεθος των σελίδων PDF."]
+    },
+    "हिन्दी": {
+      "OCR PDF": ["PDF में टेक्स्ट पहचानें (OCR)", "स्कैन किए गए PDF पेजों में टेक्स्ट पहचानें।"],
+      "Redact PDF": ["PDF में संवेदनशील जानकारी छिपाएँ", "PDF में संवेदनशील जानकारी छिपाएँ।"],
+      "Flatten PDF": ["PDF को स्थिर चित्रों में बदलें", "PDF के पेजों को नई PDF फ़ाइल में स्थिर चित्रों में बदलें।"],
+      "Resize PDF": ["PDF पेजों का आकार बदलें", "PDF पेजों का आकार बदलें।"]
+    },
+    "Bahasa Indonesia": {
+      "OCR PDF": ["Pengenalan Teks PDF (OCR)", "Kenali teks pada halaman PDF hasil pemindaian."],
+      "Redact PDF": ["Sembunyikan informasi sensitif dalam PDF", "Sembunyikan informasi sensitif dalam file PDF."],
+      "Flatten PDF": ["Jadikan PDF tidak dapat diedit", "Ubah halaman PDF menjadi gambar tetap dalam file PDF baru."],
+      "Resize PDF": ["Ubah ukuran halaman PDF", "Ubah ukuran halaman PDF."]
+    },
+    "Bahasa Melayu": {
+      "OCR PDF": ["Pengecaman Teks PDF (OCR)", "Kenal pasti teks pada halaman PDF yang diimbas."],
+      "Redact PDF": ["Sembunyikan maklumat sensitif dalam PDF", "Sembunyikan maklumat sensitif dalam fail PDF."],
+      "Flatten PDF": ["Jadikan PDF sebagai imej tetap", "Tukarkan halaman PDF kepada imej tetap dalam fail PDF baharu."],
+      "Resize PDF": ["Ubah saiz halaman PDF", "Ubah saiz halaman PDF."]
+    },
+    "Polski": {
+      "OCR PDF": ["Rozpoznawanie tekstu w PDF (OCR)", "Rozpoznaj tekst na zeskanowanych stronach PDF."],
+      "Redact PDF": ["Ukryj poufne informacje w pliku PDF", "Ukryj poufne informacje w pliku PDF."],
+      "Flatten PDF": ["Spłaszcz plik PDF", "Przekształć strony PDF w nieruchome obrazy w nowym pliku PDF."],
+      "Resize PDF": ["Zmień rozmiar stron PDF", "Zmień rozmiar stron pliku PDF."]
+    },
+    "Svenska": {
+      "OCR PDF": ["OCR för PDF", "Känn igen text i skannade PDF-sidor."],
+      "Redact PDF": ["Dölj känslig information i PDF", "Dölj känslig information i en PDF-fil."],
+      "Flatten PDF": ["Platta till PDF", "Omvandla PDF-sidor till fasta bilder i en ny PDF-fil."],
+      "Resize PDF": ["Ändra storlek på PDF-sidor", "Ändra storleken på PDF-sidorna."]
+    },
+    "ภาษาไทย": {
+      "OCR PDF": ["รู้จำข้อความใน PDF (OCR)", "รู้จำข้อความจากหน้า PDF ที่สแกนไว้"],
+      "Redact PDF": ["ซ่อนข้อมูลที่ละเอียดอ่อนใน PDF", "ซ่อนข้อมูลที่ละเอียดอ่อนในไฟล์ PDF"],
+      "Flatten PDF": ["ทำ PDF ให้เป็นภาพแบบคงที่", "แปลงหน้า PDF เป็นภาพคงที่ในไฟล์ PDF ใหม่"],
+      "Resize PDF": ["ปรับขนาดหน้า PDF", "เปลี่ยนขนาดหน้าของ PDF"]
+    },
+    "Türkçe": {
+      "OCR PDF": ["PDF'de Metin Tanıma (OCR)", "Taranmış PDF sayfalarındaki metni tanıyın."],
+      "Redact PDF": ["PDF'deki Hassas Bilgileri Gizle", "PDF'deki hassas bilgileri gizleyin."],
+      "Flatten PDF": ["PDF'yi düzleştir", "PDF sayfalarını yeni bir PDF dosyasında sabit görsellere dönüştürün."],
+      "Resize PDF": ["PDF sayfalarının boyutunu değiştir", "PDF sayfalarının boyutunu değiştirin."]
+    },
+    "Українська": {
+      "OCR PDF": ["Розпізнавання тексту в PDF (OCR)", "Розпізнайте текст у відсканованих PDF-файлах."],
+      "Redact PDF": ["Приховати конфіденційну інформацію в PDF", "Приховайте конфіденційну інформацію в PDF."],
+      "Flatten PDF": ["Звести PDF", "Перетворіть сторінки PDF на незмінні зображення в новому PDF-файлі."],
+      "Resize PDF": ["Змінити розмір сторінок PDF", "Змініть розмір сторінок PDF."]
+    },
+    "Tiếng Việt": {
+      "OCR PDF": ["Nhận dạng văn bản trong PDF (OCR)", "Nhận dạng văn bản trên các trang PDF đã quét."],
+      "Redact PDF": ["Che thông tin nhạy cảm trong PDF", "Che thông tin nhạy cảm trong tệp PDF."],
+      "Flatten PDF": ["Làm phẳng PDF", "Chuyển các trang PDF thành hình ảnh cố định trong một tệp PDF mới."],
+      "Resize PDF": ["Thay đổi kích thước trang PDF", "Thay đổi kích thước trang PDF."]
+    },
+    "Kiswahili": {
+      "OCR PDF": ["Utambuzi wa Maandishi kwenye PDF (OCR)", "Tambua maandishi kwenye kurasa za PDF zilizochanganuliwa."],
+      "Redact PDF": ["Ficha taarifa nyeti kwenye PDF", "Ficha taarifa nyeti ndani ya faili la PDF."],
+      "Flatten PDF": ["Geuza PDF kuwa picha zisizobadilika", "Geuza kurasa za PDF kuwa picha zisizobadilika ndani ya faili jipya la PDF."],
+      "Resize PDF": ["Badilisha ukubwa wa kurasa za PDF", "Badilisha ukubwa wa kurasa za PDF."]
+    }
+  };
+  Object.entries(toolTerminologyFixes).forEach(([language, corrections]) => {
+    const dictionary = toolCatalogTranslations[language] || (toolCatalogTranslations[language] = {});
+    Object.entries(corrections).forEach(([toolName, pair]) => { dictionary[toolName] = pair; });
+  });
+  if (toolCatalogTranslations["العربية"]?.["Unlock PDF"]) {
+    toolCatalogTranslations["العربية"]["Unlock PDF"][0] = "إلغاء قفل PDF";
+  }
+
   const activeTranslations = { ...(translations[selectedLanguage] || {}), ...(siteChromeTranslations[selectedLanguage] || {}), ...(toolCategoryTranslations[selectedLanguage] || {}), ...(homepageChromeTranslations[selectedLanguage] || {}), ...(extraChromeTranslations[selectedLanguage] || {}), ...(toolStatusTranslations[selectedLanguage] || {}), ...(toolFormTranslations[selectedLanguage] || {}) };
   useEffect(() => {
     try { localStorage.setItem("kivpdf-language", selectedLanguage); } catch {}
