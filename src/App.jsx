@@ -3292,8 +3292,8 @@ function App() {
             'Target="media/' + imageName + '"/>'
           );
 
-          const imageWidthEmu = Math.round(viewport.width * 12700);
-          const imageHeightEmu = Math.round(viewport.height * 12700);
+          const imageWidthEmu = Math.round(viewport.width * 12192);
+          const imageHeightEmu = Math.round(viewport.height * 12192);
           const drawing =
             '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>' +
             '<w:jc w:val="center"/></w:pPr><w:r><w:drawing>' +
