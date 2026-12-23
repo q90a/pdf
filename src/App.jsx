@@ -3316,7 +3316,7 @@ function App() {
           const alignedRows = (a, b) => a.sourceItems.length === b.sourceItems.length && a.sourceItems.length >= 2 && a.sourceItems.length <= 8 &&
             a.sourceItems.every((item, index) => Math.abs(item.x - b.sourceItems[index].x) <= 14);
           const flushTableCandidate = () => {
-            if (candidate.length >= 2) tableRegions.push({ start: candidate[0], rows: candidate });
+            if (candidate.length >= 3) tableRegions.push({ start: candidate[0], rows: candidate });
             candidate = [];
           };
           for (const line of pageLines) {
@@ -3364,164 +3364,74 @@ function App() {
           return '<w:p><w:pPr>' + paragraphProperties + '</w:pPr>' + runs + '</w:p>';
         };
 
-        // Preserve every visual element in the original pages, then provide a
-        // separate editable text section instead of sacrificing either requirement.
+        // Rebuild each PDF page as editable Word content in its original page order.
         const zip = new JSZip();
         const wordFolder = zip.folder("word");
         const mediaFolder = wordFolder.folder("media");
         const imageRelationships = [];
-        const visualPageParts = [];
-        let renderedPageImageCount = 0;
-        for (let index = 0; index < pages.length; index++) {
-          const page = await pdf.getPage(index + 1);
-          const viewport = page.getViewport({ scale: 2 });
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.ceil(viewport.width);
-          canvas.height = Math.ceil(viewport.height);
-          const context = canvas.getContext("2d", { alpha: false });
-          if (!context) throw new Error("Your browser could not create a page image.");
-          context.fillStyle = "#ffffff";
-          context.fillRect(0, 0, canvas.width, canvas.height);
-          await page.render({ canvasContext: context, viewport }).promise;
-          const blob = await new Promise((resolve, reject) => canvas.toBlob(
-            value => value ? resolve(value) : reject(new Error("Could not render page " + (index + 1) + ".")),
+        // Preserve vector artwork, logos, fills, rules and other page graphics by
+        // rendering each source page as a page-sized background image. The text
+        // and detected tables remain in the DOCX as a separate editable layer.
+        const pageBackgroundParts = [];
+        for (let pageIndex = 0; pageIndex < pdf.numPages; pageIndex++) {
+          const sourcePage = await pdf.getPage(pageIndex + 1);
+          const renderScale = 2;
+          const renderViewport = sourcePage.getViewport({ scale: renderScale });
+          const pageCanvas = document.createElement("canvas");
+          pageCanvas.width = Math.ceil(renderViewport.width);
+          pageCanvas.height = Math.ceil(renderViewport.height);
+          const pageContext = pageCanvas.getContext("2d", { alpha: false });
+          if (!pageContext) throw new Error("Your browser could not create a page-rendering canvas.");
+          pageContext.fillStyle = "#ffffff";
+          pageContext.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+          await sourcePage.render({ canvasContext: pageContext, viewport: renderViewport }).promise;
+
+          // Remove the rasterized text from the visual layer before placing the
+          // editable Word text on top. This avoids showing every source line twice.
+          // Keep the masks tight so nearby logos, rules and illustrations remain visible.
+          const pageTextLines = pages[pageIndex].lines || [];
+          for (const line of pageTextLines) {
+            const items = line.sourceItems || [];
+            if (!items.length) continue;
+            const left = Math.min(...items.map(item => Number(item.x) || 0));
+            const right = Math.max(...items.map(item => (Number(item.x) || 0) + Math.max(0, Number(item.width) || 0)));
+            const fontSize = Math.max(6, ...items.map(item => Number(item.fontSize) || 11));
+            const [maskX, maskY] = renderViewport.convertToViewportPoint(left, line.y);
+            const maskWidth = Math.max(2, (right - left) * renderScale);
+            const maskHeight = Math.max(4, fontSize * renderScale * 1.35);
+            pageContext.fillStyle = "#ffffff";
+            pageContext.fillRect(
+              Math.max(0, maskX - renderScale),
+              Math.max(0, maskY - maskHeight * 0.82),
+              Math.min(pageCanvas.width, maskWidth + renderScale * 2),
+              Math.min(pageCanvas.height, maskHeight)
+            );
+          }
+
+          const pageBlob = await new Promise((resolve, reject) => pageCanvas.toBlob(
+            value => value ? resolve(value) : reject(new Error("Could not render source page " + (pageIndex + 1) + ".")),
             "image/png"
           ));
-          const imageName = "page-" + (index + 1) + ".png";
-          const pageImageBytes = new Uint8Array(await blob.arrayBuffer());
-          if (pageImageBytes.length < 100) throw new Error("Rendered page " + (index + 1) + " is empty.");
-          mediaFolder.file(imageName, pageImageBytes);
-          renderedPageImageCount++;
-          const relId = "rIdPageImage" + (index + 1);
-          imageRelationships.push('<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + imageName + '"/>');
-          const cx = Math.round(pages[index].width * 12700);
-          const cy = Math.round(pages[index].height * 12700);
-          visualPageParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + (index + 1) + '" name="Original PDF page ' + (index + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (index + 1) + '" name="' + imageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
-          if (index < pages.length - 1) visualPageParts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
-          canvas.width = 0;
-          canvas.height = 0;
-          page.cleanup();
+          const pageImageName = "source-page-" + (pageIndex + 1) + ".png";
+          mediaFolder.file(pageImageName, new Uint8Array(await pageBlob.arrayBuffer()));
+          const pageRelId = "rIdSourcePage" + (pageIndex + 1);
+          imageRelationships.push('<Relationship Id="' + pageRelId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + pageImageName + '"/>');
+          const pageCx = Math.round(pages[pageIndex].width * 12700);
+          const pageCy = Math.round(pages[pageIndex].height * 12700);
+          pageBackgroundParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="1" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="' + pageCx + '" cy="' + pageCy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + (5000 + pageIndex) + '" name="Original PDF page background ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (5000 + pageIndex) + '" name="' + pageImageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + pageRelId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + pageCx + '" cy="' + pageCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>');
+          pageCanvas.width = 0;
+          pageCanvas.height = 0;
+          sourcePage.cleanup();
         }
-        // Rebuild image placements from the PDF graphics-state transform stack.
-        // Word anchors are page-relative; rotated/sheared images fall back to the
-        // editable image gallery because DrawingML rotation needs a full matrix.
-        const positionedImageParts = Array.from({ length: pages.length }, () => []);
-        const extractedImageParts = [];
-        let extractedImageCount = 0;
-        const seenImageKeys = new Set();
-        for (let pageIndex = 0; pageIndex < pdf.numPages; pageIndex++) {
-          const page = await pdf.getPage(pageIndex + 1);
-          let operatorList;
-          try { operatorList = await page.getOperatorList(); } catch { page.cleanup(); continue; }
-          const imageOps = new Set([pdfjsLib.OPS.paintImageXObject, pdfjsLib.OPS.paintJpegXObject, pdfjsLib.OPS.paintInlineImageXObject].filter(value => typeof value === "number"));
-          const saveOp = pdfjsLib.OPS.save, restoreOp = pdfjsLib.OPS.restore, transformOp = pdfjsLib.OPS.transform;
-          let ctm = [1, 0, 0, 1, 0, 0];
-          const graphicsStack = [];
-          const multiplyMatrix = (m, n) => [
-            m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
-            m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
-            m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]
-          ];
-          for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex++) {
-            const fn = operatorList.fnArray[opIndex];
-            const args = operatorList.argsArray[opIndex] || [];
-            if (fn === saveOp) { graphicsStack.push(ctm.slice()); continue; }
-            if (fn === restoreOp) { if (graphicsStack.length) ctm = graphicsStack.pop(); continue; }
-            if (fn === transformOp && args.length >= 6) {
-              ctm = multiplyMatrix(ctm, args.slice(0, 6).map(Number));
-              continue;
-            }
-            if (!imageOps.has(fn)) continue;
-            const imageArg = (operatorList.argsArray[opIndex] || [])[0];
-            if (!imageArg) continue;
-            const imageKey = pageIndex + ":" + (typeof imageArg === "string" ? imageArg : "inline-" + opIndex);
-            if (seenImageKeys.has(imageKey)) continue;
-            seenImageKeys.add(imageKey);
-            try {
-              // PDF.js exposes XObject images by object id, but inline images
-              // are passed directly as objects in the operator arguments.
-              const imageObject = typeof imageArg === "string"
-                ? await new Promise((resolve, reject) => {
-                    try { page.objs.get(imageArg, item => item ? resolve(item) : reject(new Error("Image object unavailable"))); }
-                    catch (error) { reject(error); }
-                  })
-                : imageArg;
-              const imageWidth = Number(imageObject.width) || Number(imageObject.bitmap && imageObject.bitmap.width) || 0;
-              const imageHeight = Number(imageObject.height) || Number(imageObject.bitmap && imageObject.bitmap.height) || 0;
-              if (!imageWidth || !imageHeight || imageWidth * imageHeight > 16000000) continue;
-              const imageCanvas = document.createElement("canvas"); imageCanvas.width = imageWidth; imageCanvas.height = imageHeight;
-              const imageContext = imageCanvas.getContext("2d"); if (!imageContext) continue;
-              if (imageObject.bitmap) {
-                imageContext.drawImage(imageObject.bitmap, 0, 0, imageWidth, imageHeight);
-              } else if (imageObject.data) {
-                const source = imageObject.data;
-                const pixelCount = imageWidth * imageHeight;
-                const rgba = new Uint8ClampedArray(pixelCount * 4);
-                // PDF.js image kinds: 1=grayscale, 2=RGB, 3=RGBA.
-                // Also accept already-expanded RGBA buffers.
-                if (source.length >= pixelCount * 4) {
-                  rgba.set(source.subarray ? source.subarray(0, pixelCount * 4) : Array.from(source).slice(0, pixelCount * 4));
-                } else if (source.length === pixelCount * 3) {
-                  for (let pixel = 0; pixel < pixelCount; pixel++) {
-                    const from = pixel * 3, to = pixel * 4;
-                    rgba[to] = source[from]; rgba[to + 1] = source[from + 1]; rgba[to + 2] = source[from + 2]; rgba[to + 3] = 255;
-                  }
-                } else if (source.length === pixelCount) {
-                  for (let pixel = 0; pixel < pixelCount; pixel++) {
-                    const value = source[pixel], to = pixel * 4;
-                    rgba[to] = value; rgba[to + 1] = value; rgba[to + 2] = value; rgba[to + 3] = 255;
-                  }
-                } else {
-                  continue;
-                }
-                imageContext.putImageData(new ImageData(rgba, imageWidth, imageHeight), 0, 0);
-              } else {
-                continue;
-              }
-              const imageBlob = await new Promise((resolve, reject) => imageCanvas.toBlob(value => value ? resolve(value) : reject(new Error("Image encoding failed")), "image/png"));
-              const assetNumber = ++extractedImageCount; const assetName = "extracted-image-" + assetNumber + ".png";
-              mediaFolder.file(assetName, new Uint8Array(await imageBlob.arrayBuffer()));
-              const relId = "rIdExtractedImage" + assetNumber;
-              imageRelationships.push('<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + assetName + '"/>');
-              // The PDF image is painted through the current CTM. Reconstruct
-              // its axis-aligned page-space bounding box and use a page-relative
-              // Word anchor so it overlays the matching visual page.
-              const [ma, mb, mc, md, me, mf] = ctm;
-              const axisAligned = Math.abs(mb) < 0.001 && Math.abs(mc) < 0.001;
-              const x0 = me, x1 = me + ma, y0 = mf, y1 = mf + md;
-              const leftPt = Math.min(x0, x1), rightPt = Math.max(x0, x1);
-              const bottomPt = Math.min(y0, y1), topPt = Math.max(y0, y1);
-              const pageHeightPt = pages[pageIndex].height;
-              const cx = Math.max(1, Math.round(Math.abs(ma) * 914400));
-              const cy = Math.max(1, Math.round(Math.abs(md) * 914400));
-              const xEmu = Math.round(leftPt * 914400), yEmu = Math.round((pageHeightPt - topPt) * 914400);
-              const imageDrawing = '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (1000 + assetNumber) + '" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + xEmu + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>' + yEmu + '</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + (1000 + assetNumber) + '" name="PDF image ' + assetNumber + ' from page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (1000 + assetNumber) + '" name="' + assetName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
-              if (axisAligned && cx > 0 && cy > 0) {
-                positionedImageParts[pageIndex].push(imageDrawing);
-              } else {
-                const scale = Math.min((5.8 * 914400) / (imageWidth * 9525), (7.5 * 914400) / (imageHeight * 9525), 1);
-                const fallbackCx = Math.max(1, Math.round(imageWidth * 9525 * scale)), fallbackCy = Math.max(1, Math.round(imageHeight * 9525 * scale));
-                extractedImageParts.push('<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + fallbackCx + '" cy="' + fallbackCy + '"/><wp:docPr id="' + (1000 + assetNumber) + '" name="Extracted PDF image ' + assetNumber + ' from page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (1000 + assetNumber) + '" name="' + assetName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + fallbackCx + '" cy="' + fallbackCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
-              }
-              imageCanvas.width = 0; imageCanvas.height = 0;
-            } catch (imageError) { console.warn("Could not extract embedded PDF image:", imageError); }
-          }
-          page.cleanup();
-        }
-        const editableParts = [
-          '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>Editable text version</w:t></w:r></w:p>',
-          '<w:p><w:r><w:t>The following pages contain editable text extracted from the original PDF. The visual copy is in the first section.</w:t></w:r></w:p>'
-        ];
-        if (extractedImageParts.length) {
-          editableParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>Extracted images — individually editable</w:t></w:r></w:p>');
-          editableParts.push('<w:p><w:r><w:t>Extracted raster images are separate Word objects. Their original page positions are not reconstructed here.</w:t></w:r></w:p>');
-          editableParts.push(...extractedImageParts);
-        }
+        // The page-sized background already contains every PDF image and graphic.
+        // Do not extract and overlay the same image objects again: doing so duplicates
+        // logos/photos and can misplace rotated or clipped images.
+        const editableParts = [];
         pages.forEach((page, index) => {
-          editableParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>Page ' + (index + 1) + ' — editable text</w:t></w:r></w:p>');
-          if (positionedImageParts[index] && positionedImageParts[index].length) {
-            editableParts.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>' + positionedImageParts[index].join("") + '</w:p>');
-          }
+          // Start each page before adding its anchored background. Otherwise Word
+          // may attach the page-N background to the preceding page.
+          if (index > 0) editableParts.push('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:t></w:t></w:r></w:p>');
+          editableParts.push(pageBackgroundParts[index]);
           let previousY = null;
           let lineIndex = 0;
           while (lineIndex < page.lines.length) {
@@ -3583,7 +3493,7 @@ function App() {
         wordFolder.file("document.xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
-          '<w:body>' + visualPageParts.join("") + editableParts.join("") +
+          '<w:body>' + editableParts.join("") +
           '<w:sectPr><w:pgSz w:w="' + pageWidthTwips + '" w:h="' + pageHeightTwips + '"' + orientation + '/>' +
           '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/>' +
           '</w:sectPr></w:body></w:document>'
@@ -3605,14 +3515,13 @@ function App() {
           mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           compression: "DEFLATE"
         });
-        const packagedPageImages = Object.keys(zip.files).filter(path => /^word\/media\/page-\d+\.png$/.test(path)).length;
-        if (renderedPageImageCount !== pages.length || packagedPageImages !== pages.length) {
-          throw new Error("The Word file is missing one or more original page images. Please try again.");
+        if (!editableParts.length || extractedCharacters < 1) {
+          throw new Error("The editable Word document contains no extracted page content.");
         }
         if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
           title: "PDF converted to editable Word!",
-          detail: "Original page images embedded: " + packagedPageImages + "/" + pages.length + ". The first section preserves each page visually; the following section contains editable extracted text and reconstructed tables where detected. Extracted PDF raster images are also added as separate Word pictures when available. Vector shapes are preserved in the page images but are not yet independently editable.",
+          detail: pages.length + " source pages are preserved as full-page backgrounds, including vector artwork, logos and page graphics. Extracted text and detected tables are also included as editable Word content; individual background artwork is image-based, and scanned-page OCR may still require OCR processing.",
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
           downloadLabel: "Download editable Word document",
