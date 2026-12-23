@@ -5356,7 +5356,7 @@ function App() {
         </a>
         <p>Simple PDF tools for everyone.</p>
         <div className="footer-bottom">
-          <span>© {new Date().getFullYear()} KivPDF. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} KivPDF. {activeTranslations["All rights reserved."] || "All rights reserved."}</span>
           <span>Privacy · Terms · Contact</span>
         </div>
       </footer>
