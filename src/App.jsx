@@ -3316,7 +3316,7 @@ function App() {
           const alignedRows = (a, b) => a.sourceItems.length === b.sourceItems.length && a.sourceItems.length >= 2 && a.sourceItems.length <= 8 &&
             a.sourceItems.every((item, index) => Math.abs(item.x - b.sourceItems[index].x) <= 14);
           const flushTableCandidate = () => {
-            if (candidate.length >= 2) tableRegions.push({ start: candidate[0], rows: candidate });
+            if (candidate.length >= 3) tableRegions.push({ start: candidate[0], rows: candidate });
             candidate = [];
           };
           for (const line of pageLines) {
@@ -3423,104 +3423,9 @@ function App() {
           pageCanvas.height = 0;
           sourcePage.cleanup();
         }
-        // Rebuild image placements from the PDF graphics-state transform stack.
-        // Keep extracted images on their source page using page-relative anchors.
-        const positionedImageParts = Array.from({ length: pages.length }, () => []);
-        let extractedImageCount = 0;
-        const seenImageKeys = new Set();
-        for (let pageIndex = 0; pageIndex < pdf.numPages; pageIndex++) {
-          const page = await pdf.getPage(pageIndex + 1);
-          let operatorList;
-          try { operatorList = await page.getOperatorList(); } catch { page.cleanup(); continue; }
-          const imageOps = new Set([pdfjsLib.OPS.paintImageXObject, pdfjsLib.OPS.paintJpegXObject, pdfjsLib.OPS.paintInlineImageXObject].filter(value => typeof value === "number"));
-          const saveOp = pdfjsLib.OPS.save, restoreOp = pdfjsLib.OPS.restore, transformOp = pdfjsLib.OPS.transform;
-          let ctm = [1, 0, 0, 1, 0, 0];
-          const graphicsStack = [];
-          const multiplyMatrix = (m, n) => [
-            m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
-            m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
-            m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]
-          ];
-          for (let opIndex = 0; opIndex < operatorList.fnArray.length; opIndex++) {
-            const fn = operatorList.fnArray[opIndex];
-            const args = operatorList.argsArray[opIndex] || [];
-            if (fn === saveOp) { graphicsStack.push(ctm.slice()); continue; }
-            if (fn === restoreOp) { if (graphicsStack.length) ctm = graphicsStack.pop(); continue; }
-            if (fn === transformOp && args.length >= 6) {
-              ctm = multiplyMatrix(ctm, args.slice(0, 6).map(Number));
-              continue;
-            }
-            if (!imageOps.has(fn)) continue;
-            const imageArg = (operatorList.argsArray[opIndex] || [])[0];
-            if (!imageArg) continue;
-            const imageKey = pageIndex + ":" + (typeof imageArg === "string" ? imageArg : "inline-" + opIndex);
-            if (seenImageKeys.has(imageKey)) continue;
-            seenImageKeys.add(imageKey);
-            try {
-              // PDF.js exposes XObject images by object id, but inline images
-              // are passed directly as objects in the operator arguments.
-              const imageObject = typeof imageArg === "string"
-                ? await new Promise((resolve, reject) => {
-                    try { page.objs.get(imageArg, item => item ? resolve(item) : reject(new Error("Image object unavailable"))); }
-                    catch (error) { reject(error); }
-                  })
-                : imageArg;
-              const imageWidth = Number(imageObject.width) || Number(imageObject.bitmap && imageObject.bitmap.width) || 0;
-              const imageHeight = Number(imageObject.height) || Number(imageObject.bitmap && imageObject.bitmap.height) || 0;
-              if (!imageWidth || !imageHeight || imageWidth * imageHeight > 16000000) continue;
-              const imageCanvas = document.createElement("canvas"); imageCanvas.width = imageWidth; imageCanvas.height = imageHeight;
-              const imageContext = imageCanvas.getContext("2d"); if (!imageContext) continue;
-              if (imageObject.bitmap) {
-                imageContext.drawImage(imageObject.bitmap, 0, 0, imageWidth, imageHeight);
-              } else if (imageObject.data) {
-                const source = imageObject.data;
-                const pixelCount = imageWidth * imageHeight;
-                const rgba = new Uint8ClampedArray(pixelCount * 4);
-                // PDF.js image kinds: 1=grayscale, 2=RGB, 3=RGBA.
-                // Also accept already-expanded RGBA buffers.
-                if (source.length >= pixelCount * 4) {
-                  rgba.set(source.subarray ? source.subarray(0, pixelCount * 4) : Array.from(source).slice(0, pixelCount * 4));
-                } else if (source.length === pixelCount * 3) {
-                  for (let pixel = 0; pixel < pixelCount; pixel++) {
-                    const from = pixel * 3, to = pixel * 4;
-                    rgba[to] = source[from]; rgba[to + 1] = source[from + 1]; rgba[to + 2] = source[from + 2]; rgba[to + 3] = 255;
-                  }
-                } else if (source.length === pixelCount) {
-                  for (let pixel = 0; pixel < pixelCount; pixel++) {
-                    const value = source[pixel], to = pixel * 4;
-                    rgba[to] = value; rgba[to + 1] = value; rgba[to + 2] = value; rgba[to + 3] = 255;
-                  }
-                } else {
-                  continue;
-                }
-                imageContext.putImageData(new ImageData(rgba, imageWidth, imageHeight), 0, 0);
-              } else {
-                continue;
-              }
-              const imageBlob = await new Promise((resolve, reject) => imageCanvas.toBlob(value => value ? resolve(value) : reject(new Error("Image encoding failed")), "image/png"));
-              const assetNumber = ++extractedImageCount; const assetName = "extracted-image-" + assetNumber + ".png";
-              mediaFolder.file(assetName, new Uint8Array(await imageBlob.arrayBuffer()));
-              const relId = "rIdExtractedImage" + assetNumber;
-              imageRelationships.push('<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + assetName + '"/>');
-              // The PDF image is painted through the current CTM. Reconstruct
-              // its axis-aligned page-space bounding box and use a page-relative
-              // Word anchor so it overlays the matching visual page.
-              const [ma, mb, mc, md, me, mf] = ctm;
-              const axisAligned = Math.abs(mb) < 0.001 && Math.abs(mc) < 0.001;
-              const x0 = me, x1 = me + ma, y0 = mf, y1 = mf + md;
-              const leftPt = Math.min(x0, x1), rightPt = Math.max(x0, x1);
-              const bottomPt = Math.min(y0, y1), topPt = Math.max(y0, y1);
-              const pageHeightPt = pages[pageIndex].height;
-              const cx = Math.max(1, Math.round(Math.abs(ma) * 914400));
-              const cy = Math.max(1, Math.round(Math.abs(md) * 914400));
-              const xEmu = Math.round(leftPt * 914400), yEmu = Math.round((pageHeightPt - topPt) * 914400);
-              const imageDrawing = '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (1000 + assetNumber) + '" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + xEmu + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>' + yEmu + '</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + (1000 + assetNumber) + '" name="PDF image ' + assetNumber + ' from page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + (1000 + assetNumber) + '" name="' + assetName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
-              positionedImageParts[pageIndex].push(imageDrawing);
-              imageCanvas.width = 0; imageCanvas.height = 0;
-            } catch (imageError) { console.warn("Could not extract embedded PDF image:", imageError); }
-          }
-          page.cleanup();
-        }
+        // The page-sized background already contains every PDF image and graphic.
+        // Do not extract and overlay the same image objects again: doing so duplicates
+        // logos/photos and can misplace rotated or clipped images.
         const editableParts = [];
         pages.forEach((page, index) => {
           editableParts.push(pageBackgroundParts[index]);
