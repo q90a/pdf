@@ -3247,12 +3247,14 @@ function App() {
         pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
         if (!pdf.numPages) throw new Error("This PDF contains no pages.");
 
-        // Preserve the visual layout by placing a high-resolution rendering of
-        // each PDF page into its own Word page. This avoids turning complex
-        // columns, tables, images, and mixed-direction text into plain text.
-        const zip = new JSZip();
-        const imageRelationships = [];
-        const pageParagraphs = [];
+        const xmlEscape = value => String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&apos;");
+        const pages = [];
+        let extractedCharacters = 0;
         let firstPageWidth = 612;
         let firstPageHeight = 792;
 
@@ -3263,72 +3265,90 @@ function App() {
             firstPageWidth = viewport.width;
             firstPageHeight = viewport.height;
           }
+          const content = await page.getTextContent();
+          const lines = [];
 
-          const renderScale = 1.6;
-          const renderViewport = page.getViewport({ scale: renderScale });
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.ceil(renderViewport.width);
-          canvas.height = Math.ceil(renderViewport.height);
-          const context = canvas.getContext("2d");
-          if (!context) throw new Error("Your browser could not create a page image.");
+          for (const item of content.items) {
+            if (!item || typeof item.str !== "string" || !item.str.trim()) continue;
+            const transform = item.transform || [1, 0, 0, 1, 0, 0];
+            const x = Number(transform[4]) || 0;
+            const y = Number(transform[5]) || 0;
+            const fontSize = Math.max(6, Math.min(48, Math.abs(Number(transform[3]) || Number(item.height) || 11)));
+            let line = lines.find(candidate => Math.abs(candidate.y - y) <= Math.max(2, fontSize * 0.28));
+            if (!line) {
+              line = { y, items: [] };
+              lines.push(line);
+            }
+            line.items.push({
+              str: item.str,
+              x,
+              width: Number(item.width) || 0,
+              fontSize,
+              bold: /bold|black|heavy|demi/i.test(String(item.fontName || "")),
+              italic: /italic|oblique/i.test(String(item.fontName || ""))
+            });
+          }
 
-          await page.render({ canvasContext: context, viewport: renderViewport }).promise;
-          const imageBlob = await new Promise((resolve, reject) => {
-            canvas.toBlob(
-              blob => blob
-                ? resolve(blob)
-                : reject(new Error("Could not render PDF page " + pageNumber + ".")),
-              "image/jpeg",
-              0.92
-            );
-          });
-
-          const imageName = "page-" + pageNumber + ".jpg";
-          zip.folder("word").folder("media").file(imageName, imageBlob);
-          const relationshipId = "rId" + pageNumber;
-          imageRelationships.push(
-            '<Relationship Id="' + relationshipId + '" ' +
-            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" ' +
-            'Target="media/' + imageName + '"/>'
-          );
-
-          const imageWidthEmu = Math.round(viewport.width * 12192);
-          const imageHeightEmu = Math.round(viewport.height * 12192);
-          const drawing =
-            '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>' +
-            '<w:jc w:val="center"/></w:pPr><w:r><w:drawing>' +
-            '<wp:inline distT="0" distB="0" distL="0" distR="0">' +
-            '<wp:extent cx="' + imageWidthEmu + '" cy="' + imageHeightEmu + '"/>' +
-            '<wp:docPr id="' + pageNumber + '" name="PDF page ' + pageNumber + '"/>' +
-            '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
-            '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
-            '<pic:pic><pic:nvPicPr><pic:cNvPr id="' + pageNumber + '" name="' + imageName + '"/>' +
-            '<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relationshipId + '"/>' +
-            '<a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-            '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + imageWidthEmu +
-            '" cy="' + imageHeightEmu + '"/></a:xfrm>' +
-            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>' +
-            '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
-          pageParagraphs.push(drawing);
-
-          canvas.width = 0;
-          canvas.height = 0;
+          lines.sort((a, b) => b.y - a.y);
+          const pageLines = lines.map(line => {
+            line.items.sort((a, b) => a.x - b.x);
+            const runs = [];
+            let previous = null;
+            for (const item of line.items) {
+              let value = item.str;
+              if (previous) {
+                const gap = item.x - (previous.x + previous.width);
+                if (gap > Math.max(2, item.fontSize * 0.22) && !/^\s/.test(value) && !/\s$/.test(previous.str)) {
+                  runs.push({ str: " ", fontSize: item.fontSize });
+                }
+              }
+              runs.push(item);
+              previous = item;
+            }
+            const text = runs.map(run => run.str).join("");
+            extractedCharacters += text.length;
+            return { runs, text, y: line.y };
+          }).filter(line => line.text.trim());
+          pages.push(pageLines);
           page.cleanup();
         }
 
-        const pageWidthTwips = Math.max(1, Math.round(firstPageWidth * 20));
-        const pageHeightTwips = Math.max(1, Math.round(firstPageHeight * 20));
-        const orientation = pageWidthTwips > pageHeightTwips ? ' w:orient="landscape"' : "";
-        const bodyXml = pageParagraphs.join(
-          '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
-        );
+        if (!extractedCharacters) {
+          throw new Error("No selectable text was found. This PDF may contain scanned images; run OCR PDF first, then convert the searchable PDF to Word.");
+        }
 
+        const makeParagraph = line => {
+          const rtl = /[\u0590-\u08FF]/.test(line.text);
+          const averageSize = line.runs.reduce((sum, run) => sum + (run.fontSize || 11), 0) / Math.max(1, line.runs.length);
+          const paragraphProperties = '<w:spacing w:after="80"/>' +
+            (rtl ? '<w:bidi/><w:jc w:val="right"/>' : '<w:jc w:val="left"/>');
+          const runs = line.runs.map(run => {
+            const size = Math.max(12, Math.min(96, Math.round((run.fontSize || averageSize) * 2)));
+            const runProperties = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' +
+              '<w:sz w:val="' + size + '"/><w:szCs w:val="' + size + '"/>' +
+              (run.bold ? '<w:b/><w:bCs/>' : '') +
+              (run.italic ? '<w:i/><w:iCs/>' : '') +
+              (rtl ? '<w:rtl/>' : '') +
+              '</w:rPr>';
+            return '<w:r>' + runProperties + '<w:t xml:space="preserve">' + xmlEscape(run.str) + '</w:t></w:r>';
+          }).join("");
+          return '<w:p><w:pPr>' + paragraphProperties + '</w:pPr>' + runs + '</w:p>';
+        };
+
+        const bodyParts = [];
+        pages.forEach((pageLines, index) => {
+          for (const line of pageLines) bodyParts.push(makeParagraph(line));
+          if (index < pages.length - 1) bodyParts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+        });
+        const pageWidthTwips = Math.max(7200, Math.round(firstPageWidth * 20));
+        const pageHeightTwips = Math.max(7200, Math.round(firstPageHeight * 20));
+        const orientation = pageWidthTwips > pageHeightTwips ? ' w:orient="landscape"' : "";
+        const zip = new JSZip();
         zip.file("[Content_Types].xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
           '<Default Extension="xml" ContentType="application/xml"/>' +
-          '<Default Extension="jpg" ContentType="image/jpeg"/>' +
           '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
           '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
           '</Types>'
@@ -3341,14 +3361,10 @@ function App() {
         );
         zip.folder("word").file("document.xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
-          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
-          'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
-          'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
-          'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
-          '<w:body>' + bodyXml +
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+          '<w:body>' + bodyParts.join("") +
           '<w:sectPr><w:pgSz w:w="' + pageWidthTwips + '" w:h="' + pageHeightTwips + '"' + orientation + '/>' +
-          '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/>' +
+          '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/>' +
           '</w:sectPr></w:body></w:document>'
         );
         zip.folder("word").file("styles.xml",
@@ -3361,24 +3377,21 @@ function App() {
         zip.folder("word").folder("_rels").file("document.xml.rels",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-          imageRelationships.join("") +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
           '</Relationships>'
         );
-
         const output = await zip.generateAsync({
           type: "blob",
           mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           compression: "DEFLATE"
         });
-        if (!output || output.size < 1000) {
-          throw new Error("The Word document could not be generated correctly.");
-        }
+        if (!output || output.size < 1000) throw new Error("The editable Word document could not be generated.");
         setNewToolResult({
-          title: "PDF converted to Word!",
-          detail: pdf.numPages + " page(s) were placed into Word as high-resolution page images to preserve the original layout, tables, graphics, and text appearance. The page contents are visual images and are not directly editable as Word text.",
+          title: "PDF converted to editable Word!",
+          detail: 'Extracted editable text from ' + pdf.numPages + ' page(s). Text is organized into positioned lines with approximate font sizes, bold and italic styling, page breaks, and right-to-left paragraph direction for Arabic. Images, complex tables, and exact page layout may still need manual adjustment.',
           blob: output,
           filename: newToolFile.name.replace(/\.pdf$/i, "") + ".docx",
-          downloadLabel: "Download Word document",
+          downloadLabel: "Download editable Word document",
           anotherLabel: "Convert another PDF"
         });
       } else if (name === "PDF to PNG") {
