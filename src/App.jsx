@@ -3328,7 +3328,7 @@ function App() {
           // word boundaries and reading order in the scanned test PDF.
           // OCR remains page-by-page; pages with native text keep that text.
           if (!lines.some(line => line.items.some(item => item.str.trim().length > 0))) {
-            if (!wordOcrWorker) wordOcrWorker = await createWorker("ara");
+            if (!wordOcrWorker) wordOcrWorker = await createWorker("ara+eng");
             const ocrScale = 2.5;
             const ocrViewport = page.getViewport({ scale: ocrScale });
             const ocrCanvas = document.createElement("canvas");
@@ -3515,7 +3515,7 @@ function App() {
         const transcriptParts = [];
         for (let pageIndex = 0; pageIndex < pdf.numPages; pageIndex++) {
           const sourcePage = await pdf.getPage(pageIndex + 1);
-          const renderScale = 1.35;
+          const renderScale = 1.75;
           const renderViewport = sourcePage.getViewport({ scale: renderScale });
           const pageCanvas = document.createElement("canvas");
           pageCanvas.width = Math.ceil(renderViewport.width);
@@ -3529,7 +3529,7 @@ function App() {
           const pageBlob = await new Promise((resolve, reject) => pageCanvas.toBlob(
             value => value ? resolve(value) : reject(new Error("Could not render source page " + (pageIndex + 1) + ".")),
             "image/jpeg",
-            0.88
+            0.92
           ));
           const pageImageName = "source-page-" + (pageIndex + 1) + ".jpg";
           mediaFolder.file(pageImageName, new Uint8Array(await pageBlob.arrayBuffer()));
