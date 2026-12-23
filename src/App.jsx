@@ -1684,10 +1684,19 @@ function App() {
           if (!translatedAttribute) {
             const removableFile = original.match(/^Remove (.+)$/);
             const originalPage = original.match(/^Original page (.+)$/);
+            const rotatePage = original.match(/^Rotate page (.+)$/);
+            const deletePage = original.match(/^Delete page (.+)$/);
+            const movePage = original.match(/^Move page (\\d+) (up|left|down|right)$/);
             if (removableFile && activeTranslations["Remove"]) {
               translatedAttribute = `${activeTranslations["Remove"]} ${removableFile[1]}`;
             } else if (originalPage && activeTranslations["Original page"]) {
               translatedAttribute = `${activeTranslations["Original page"]} ${originalPage[1]}`;
+            } else if (rotatePage && activeTranslations["Rotate page"]) {
+              translatedAttribute = `${activeTranslations["Rotate page"]} ${rotatePage[1]}`;
+            } else if (deletePage && activeTranslations["Delete page"]) {
+              translatedAttribute = `${activeTranslations["Delete page"]} ${deletePage[1]}`;
+            } else if (movePage && activeTranslations[`Move page ${movePage[2]}`]) {
+              translatedAttribute = `${activeTranslations[`Move page ${movePage[2]}`]} ${movePage[1]}`;
             }
           }
           const nextValue = translatedAttribute || original;
@@ -3419,7 +3428,7 @@ function App() {
   useEffect(() => {
     const homeMeta = {"English":["KivPDF - All-in-One PDF Tools","Free and easy online PDF tools. Merge, split, compress and convert PDF files."],"Español":["KivPDF - Herramientas PDF en línea","Herramientas PDF gratuitas y sencillas. Combina, divide, comprime y convierte archivos PDF."],"Français":["KivPDF - Outils PDF en ligne","Des outils PDF gratuits et simples. Fusionnez, divisez, compressez et convertissez vos fichiers PDF."],"Deutsch":["KivPDF - All-in-One PDF-Werkzeuge","Kostenlose und einfache PDF-Tools. PDFs zusammenführen, teilen, komprimieren und konvertieren."],"Italiano":["KivPDF - Strumenti PDF online","Strumenti PDF gratuiti e semplici. Unisci, dividi, comprimi e converti file PDF."],"Português":["KivPDF - Ferramentas PDF online","Ferramentas PDF gratuitas e fáceis. Junte, divida, comprima e converta arquivos PDF."],"日本語":["KivPDF - オンラインPDFツール","無料で簡単に使えるPDFツール。PDFの結合、分割、圧縮、変換ができます。"],"Русский":["KivPDF — универсальные PDF-инструменты","Бесплатные и простые PDF-инструменты: объединение, разделение, сжатие и конвертация файлов."],"한국어":["KivPDF - 올인원 PDF 도구","무료로 간편하게 사용하는 PDF 도구. PDF 병합, 분할, 압축 및 변환."],"中文 (简体)":["KivPDF - 一站式 PDF 工具","免费易用的在线 PDF 工具，可合并、拆分、压缩和转换 PDF 文件。"],"中文 (繁體)":["KivPDF - 一站式 PDF 工具","免費易用的線上 PDF 工具，可合併、分割、壓縮及轉換 PDF 檔案。"],"العربية":["KivPDF - أدوات PDF متكاملة","أدوات مجانية وسهلة لدمج ملفات PDF وتقسيمها وضغطها وتحويلها."],"Български":["KivPDF - PDF инструменти онлайн","Безплатни и лесни PDF инструменти за обединяване, разделяне, компресиране и конвертиране."],"Català":["KivPDF - Eines PDF en línia","Eines PDF gratuïtes i senzilles per combinar, dividir, comprimir i convertir fitxers PDF."],"Nederlands":["KivPDF - Online PDF-hulpmiddelen","Gratis en eenvoudige PDF-tools om PDF-bestanden samen te voegen, te splitsen, te comprimeren en te converteren."],"Ελληνικά":["KivPDF - Εργαλεία PDF","Δωρεάν και εύχρηστα εργαλεία PDF για συγχώνευση, διαχωρισμό, συμπίεση και μετατροπή αρχείων."],"हिन्दी":["KivPDF - सभी PDF टूल एक जगह","PDF फ़ाइलों को जोड़ने, बाँटने, संपीड़ित करने और बदलने के लिए मुफ़्त व आसान ऑनलाइन टूल।"],"Bahasa Indonesia":["KivPDF - Semua Alat PDF","Alat PDF online gratis dan mudah untuk menggabungkan, memisahkan, mengompres, dan mengonversi file PDF."],"Bahasa Melayu":["KivPDF - Semua Alat PDF","Alat PDF dalam talian percuma dan mudah untuk menggabung, memisah, memampat dan menukar fail PDF."],"Polski":["KivPDF - Kompleksowe narzędzia PDF","Darmowe i łatwe narzędzia PDF. Łącz, dziel, kompresuj i konwertuj pliki PDF."],"Svenska":["KivPDF - Alla PDF-verktyg","Gratis och enkla PDF-verktyg. Slå ihop, dela, komprimera och konvertera PDF-filer."],"ภาษาไทย":["KivPDF - เครื่องมือ PDF ครบวงจร","เครื่องมือ PDF ออนไลน์ฟรี ใช้งานง่าย สำหรับรวม แยก บีบอัด และแปลงไฟล์ PDF"],"Türkçe":["KivPDF - Hepsi Bir Arada PDF Araçları","PDF dosyalarını birleştirmek, bölmek, sıkıştırmak ve dönüştürmek için ücretsiz ve kolay araçlar."],"Українська":["KivPDF — універсальні інструменти PDF","Безкоштовні та прості інструменти для об’єднання, поділу, стиснення й конвертації PDF."],"Tiếng Việt":["KivPDF - Bộ công cụ PDF toàn diện","Công cụ PDF trực tuyến miễn phí, dễ dùng để gộp, tách, nén và chuyển đổi tệp PDF."],"Kiswahili":["KivPDF - Zana Kamili za PDF","Zana za PDF za bure na rahisi za kuunganisha, kugawanya, kufinya na kubadilisha faili za PDF."]};
     const title = selectedTool ? getToolText(selectedTool, "name") : homeMeta[selectedLanguage][0];
-    const pageDescription = selectedTool ? getToolText(selectedTool, "desc") + (selectedLanguage === "العربية" ? " استخدم KivPDF عبر الإنترنت." : " Use KivPDF online.") : homeMeta[selectedLanguage][1];
+    const pageDescription = selectedTool ? getToolText(selectedTool, "desc") : homeMeta[selectedLanguage][1];
     document.title = title + (selectedTool ? " - KivPDF" : "");
     const description = document.querySelector('meta[name="description"]');
     if (description) description.setAttribute("content", pageDescription);
