@@ -44,7 +44,7 @@ curl -X POST 'http://127.0.0.1:8000/v1/ocr?language=ara' \\
 
 | Variable | Default | Purpose |
 |---|---:|---|
-| `OCR_API_TOKEN` | empty | If set, require a Bearer token on OCR requests. Set a strong secret in production. |
+| `OCR_API_TOKEN` | empty | Bearer token for OCR requests. Required when `APP_ENV=production`; use a strong secret. |
 | `OCR_ALLOWED_ORIGINS` | empty | Comma-separated exact frontend origins allowed by CORS. |
 | `OCR_MAX_FILE_BYTES` | 20971520 | Maximum upload size (20 MiB). |
 | `OCR_MAX_PAGES` | 20 | Maximum pages per request. |
@@ -52,7 +52,7 @@ curl -X POST 'http://127.0.0.1:8000/v1/ocr?language=ara' \\
 
 ## Deployment and privacy
 
-Build with the included Dockerfile on a CPU-capable container host. A free hosting tier is suitable only for a controlled prototype: cold starts, memory ceilings, request timeouts, and persistent model-cache availability vary by provider. PaddleOCR/PaddlePaddle can be memory-intensive, so confirm the selected host can build and run the image before connecting it to the public site.
+Build with the included Dockerfile on a CPU-capable container host. Set `APP_ENV=production` and a strong `OCR_API_TOKEN`; the service refuses to start in production if the token is missing. A free hosting tier is suitable only for a controlled prototype: cold starts, memory ceilings, request timeouts, and persistent model-cache availability vary by provider. PaddleOCR/PaddlePaddle can be memory-intensive, so confirm the selected host can build and run the image before connecting it to the public site.
 
 For production, configure HTTPS, a strong `OCR_API_TOKEN`, exact CORS origins, request/rate limits, upload limits, and an explicit retention policy. Do not put a server token in frontend JavaScript. The frontend should call a trusted server-side proxy or use a short-lived scoped credential. Do not send real user documents until the hosting provider, data region, logs, backups, and deletion behavior have been reviewed.
 
