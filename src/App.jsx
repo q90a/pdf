@@ -3305,6 +3305,10 @@ function App() {
     let pdf;
     let wordOcrWorker;
     let wordOcrPageCount = 0;
+    // Keep diagnostics in the same scope as catch so an OCR failure can
+    // always be reported to the user instead of throwing a second error.
+    let ocrDiagnosticStage = "starting";
+    const ocrDiagnostics = [];
     try {
       const bytes = new Uint8Array(await newToolFile.arrayBuffer());
       if (name === "PDF to Word") {
@@ -3319,8 +3323,7 @@ function App() {
           .replace(/'/g, "&apos;");
         const pages = [];
         let extractedCharacters = 0;
-        let ocrDiagnosticStage = "pdf-loaded";
-        const ocrDiagnostics = [];
+        ocrDiagnosticStage = "pdf-loaded";
         let firstPageWidth = 612;
         let firstPageHeight = 792;
 
