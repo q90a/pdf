@@ -6,7 +6,6 @@ on:
       - "ocr-service/**"
       - ".github/workflows/ocr-service-check.yml"
   push:
-    branches: [main]
     paths:
       - "ocr-service/**"
       - ".github/workflows/ocr-service-check.yml"
