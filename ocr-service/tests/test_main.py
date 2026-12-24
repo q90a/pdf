@@ -24,8 +24,16 @@ class OCRServiceUnitTests(unittest.TestCase):
         self.assertEqual(
             main.normalize_page_result(raw),
             [
-                {"text": "hello", "confidence": 0.98},
-                {"text": "world", "confidence": 0.87},
+                {
+                    "text": "hello",
+                    "confidence": 0.98,
+                    "bbox": [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+                },
+                {
+                    "text": "world",
+                    "confidence": 0.87,
+                    "bbox": [[2.0, 2.0], [3.0, 2.0], [3.0, 3.0], [2.0, 3.0]],
+                },
             ],
         )
 
