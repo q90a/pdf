@@ -3073,9 +3073,8 @@ function App() {
           // Render only the first page at a higher resolution, while capping the
           // largest dimension to avoid excessive canvas memory on unusually large PDFs.
           const baseViewport = page.getViewport({ scale: 1 });
-          const targetScale = pageNumber === 1
-            ? Math.min(3.5, 3500 / Math.max(baseViewport.width, baseViewport.height))
-            : 2.5;
+          // Bound canvas dimensions to reduce peak memory on mobile Safari.
+          const targetScale = Math.min(2.5, 2800 / Math.max(baseViewport.width, baseViewport.height));
           const viewport = page.getViewport({ scale: targetScale });
           const canvas = document.createElement("canvas");
           const context = canvas.getContext("2d", { willReadFrequently: pageNumber === 1 });
@@ -3099,12 +3098,26 @@ function App() {
             context.putImageData(image, 0, 0);
           }
 
-          const recognition = await worker.recognize(canvas);
-          const recognizedText = (recognition.data.text || "")
-            .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
-            .replace(/[ \t]+/g, " ")
-            .replace(/\n{3,}/g, "\n\n")
+          const cleanRecognizedText = result => (result.data.text || "")
+            .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, " ")
+            .replace(/[ \\t]+/g, " ")
+            .replace(/\\n{3,}/g, "\\n\\n")
             .trim();
+
+          let recognition = await worker.recognize(canvas);
+          let recognizedText = cleanRecognizedText(recognition);
+
+          // Historical newspaper columns may need a different segmentation mode.
+          // Retry only when the default pass returns no text.
+          if (!recognizedText) {
+            for (const pageSegMode of ["11", "6"]) {
+              await worker.setParameters({ tessedit_pageseg_mode: pageSegMode });
+              recognition = await worker.recognize(canvas);
+              recognizedText = cleanRecognizedText(recognition);
+              if (recognizedText) break;
+            }
+            await worker.setParameters({ tessedit_pageseg_mode: "3" });
+          }
 
           // Avoid replacing useful native text with an empty/very weak OCR result.
           if (recognizedText && (
@@ -3124,6 +3137,14 @@ function App() {
         fullText += "\n\n--- Page " + pageNumber + " ---\n\n";
         fullText += pageText || "[No text detected]";
         page.cleanup();
+      }
+
+      const detectedCharacters = fullText
+        .replace(/--- Page \\d+ ---/g, "")
+        .replace(/\\[No text detected\\]/g, "")
+        .replace(/\\s/g, "").length;
+      if (!detectedCharacters) {
+        throw new Error("No text was recognized. Try a clearer scan or split the newspaper page into smaller sections.");
       }
 
       const textBlob = new Blob([fullText.trim()], {
