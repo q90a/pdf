@@ -3371,7 +3371,7 @@ function App() {
           // Keep text-only pages fast; OCR image-containing pages and merge only
           // OCR lines that do not substantially overlap existing native text.
           if (!hasNativeText || hasPageImages) {
-            if (!wordOcrWorker) wordOcrWorker = await createWorker("ara+eng");
+            if (!wordOcrWorker) wordOcrWorker = await createWorker(["ara", "eng"]);
             const baseOcrViewport = page.getViewport({ scale: 1 });
             const ocrScale = Math.min(
               2.5,
@@ -3388,9 +3388,9 @@ function App() {
             // or unusually weak. Old newspaper scans often contain narrow columns,
             // faded ink, and uneven backgrounds that do not suit the default mode.
             const scoreRecognition = result => {
-              const textLength = String(result?.data?.text || "").replace(/\\s/g, "").length;
+              const textLength = String(result?.data?.text || "").replace(/\s/g, "").length;
               const lineLength = (result?.data?.lines || [])
-                .reduce((sum, line) => sum + String(line.text || "").replace(/\\s/g, "").length, 0);
+                .reduce((sum, line) => sum + String(line.text || "").replace(/\s/g, "").length, 0);
               return Math.max(textLength, lineLength);
             };
             let recognition = await wordOcrWorker.recognize(ocrCanvas);
