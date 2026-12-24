@@ -89,7 +89,7 @@ def health() -> dict[str, str]:
 
 @app.get("/v1/languages")
 def languages() -> dict[str, list[str]]:
-    return {"languages": sorted(SUPPORTED_LANGUAGES)}
+    return {"languages": ["ara", "eng"]}
 
 
 @app.post("/v1/ocr")
@@ -165,6 +165,8 @@ def recognize_pdf(
                             "lines": lines,
                         }
                     )
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(
                 status_code=503,
