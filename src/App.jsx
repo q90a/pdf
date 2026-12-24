@@ -3507,9 +3507,16 @@ function App() {
               }
             }
 
-            // Fallback for OCR engines that return text but omit word boxes.
-            if (!ocrLines.length && recognition.data.text && recognition.data.text.trim()) {
-              const textLines = recognition.data.text.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+            // Some Tesseract responses contain recognized line/word data while
+            // the top-level data.text field is empty. Rebuild a text fallback
+            // from those recognized items before deciding that the page is blank.
+            const fallbackOcrText = String(recognition.data.text || "").trim() ||
+              (recognition.data.lines || []).map(line => String(line.text || "").trim()).filter(Boolean).join("\n") ||
+              (recognition.data.words || []).map(word => String(word.text || "").trim()).filter(Boolean).join(" ");
+
+            // Fallback for OCR engines that return text but omit usable boxes.
+            if (!ocrLines.length && fallbackOcrText) {
+              const textLines = fallbackOcrText.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
               const usableLines = textLines.filter(value => !/^[-_=|.\\s]+$/.test(value));
               const lineHeight = Math.max(10, Math.min(28, viewport.height / Math.max(usableLines.length + 2, 3)));
               usableLines.forEach((value, index) => {
