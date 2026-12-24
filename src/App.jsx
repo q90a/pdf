@@ -3465,13 +3465,14 @@ function App() {
                 });
               });
             }
-            const nativeBounds = lines.map(line => {
+            const nativeLines = lines.map(line => {
               const items = line.items || [];
               if (!items.length) return null;
               const x0 = Math.min(...items.map(item => item.x));
               const x1 = Math.max(...items.map(item => item.x + item.width));
               const fontSize = items.reduce((sum, item) => sum + item.fontSize, 0) / items.length;
-              return { x0, x1, y: line.y, fontSize };
+              const text = items.map(item => item.str || "").join("").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+              return { x0, x1, y: line.y, fontSize, text };
             }).filter(Boolean);
             const uniqueOcrLines = ocrLines.filter(ocrLine => {
               const item = ocrLine.items?.[0];
@@ -3479,11 +3480,19 @@ function App() {
               const x0 = item.x;
               const x1 = item.x + item.width;
               const ocrWidth = Math.max(1, x1 - x0);
-              const duplicate = nativeBounds.some(native => {
-                const overlapX = Math.max(0, Math.min(x1, native.x1) - Math.max(x0, native.x0));
-                const overlapRatio = overlapX / Math.min(ocrWidth, Math.max(1, native.x1 - native.x0));
+              const ocrText = String(item.str || "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+              const duplicate = nativeLines.some(native => {
                 const verticalTolerance = Math.max(item.fontSize || 8, native.fontSize || 8) * 0.8;
-                return overlapRatio >= 0.25 && Math.abs(ocrLine.y - native.y) <= verticalTolerance;
+                if (Math.abs(ocrLine.y - native.y) > verticalTolerance) return false;
+                // Text similarity prevents duplicate OCR when native text already
+                // covers the line. Geometry uses OCR-line coverage (not the smaller
+                // box), so a short native fragment cannot suppress a whole OCR line.
+                const textDuplicate = ocrText.length >= 4 && native.text.length >= 4 &&
+                  (native.text.includes(ocrText) || ocrText.includes(native.text));
+                if (textDuplicate) return true;
+                const overlapX = Math.max(0, Math.min(x1, native.x1) - Math.max(x0, native.x0));
+                const ocrCoverage = overlapX / ocrWidth;
+                return ocrCoverage >= 0.82;
               });
               return !duplicate;
             });
