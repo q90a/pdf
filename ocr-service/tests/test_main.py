@@ -109,7 +109,13 @@ class OCRServiceUnitTests(unittest.TestCase):
         try:
             self.assertEqual(result_doc.page_count, 1)
             self.assertIn("Searchable sample", result_doc[0].get_text())
-            self.assertEqual(len(result_doc[0].get_images()), 0)
+            original_doc = fitz.open(stream=payload, filetype="pdf")
+            try:
+                original_pixels = original_doc[0].get_pixmap(alpha=False).samples
+                output_pixels = result_doc[0].get_pixmap(alpha=False).samples
+                self.assertEqual(original_pixels, output_pixels)
+            finally:
+                original_doc.close()
         finally:
             result_doc.close()
 
