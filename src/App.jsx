@@ -3319,6 +3319,8 @@ function App() {
           .replace(/'/g, "&apos;");
         const pages = [];
         let extractedCharacters = 0;
+        let ocrDiagnosticStage = "pdf-loaded";
+        const ocrDiagnostics = [];
         let firstPageWidth = 612;
         let firstPageHeight = 792;
 
@@ -3329,6 +3331,7 @@ function App() {
             firstPageWidth = viewport.width;
             firstPageHeight = viewport.height;
           }
+          ocrDiagnosticStage = "page-" + pageNumber + "-text-content";
           const content = await page.getTextContent();
           const lines = [];
 
@@ -3371,6 +3374,7 @@ function App() {
           // Keep text-only pages fast; OCR image-containing pages and merge only
           // OCR lines that do not substantially overlap existing native text.
           if (!hasNativeText || hasPageImages) {
+            ocrDiagnosticStage = "page-" + pageNumber + "-worker-init";
             if (!wordOcrWorker) wordOcrWorker = await createWorker(["ara", "eng"]);
             const baseOcrViewport = page.getViewport({ scale: 1 });
             const ocrScale = Math.min(
@@ -3383,7 +3387,9 @@ function App() {
             ocrCanvas.height = Math.ceil(ocrViewport.height);
             const ocrContext = ocrCanvas.getContext("2d", { willReadFrequently: true });
             if (!ocrContext) throw new Error("Your browser could not create an OCR canvas for page " + pageNumber + ".");
+            ocrDiagnosticStage = "page-" + pageNumber + "-render";
             await page.render({ canvasContext: ocrContext, viewport: ocrViewport }).promise;
+            ocrDiagnosticStage = "page-" + pageNumber + "-recognize";
             // Try multiple page-segmentation modes when the first pass is empty
             // or unusually weak. Old newspaper scans often contain narrow columns,
             // faded ink, and uneven backgrounds that do not suit the default mode.
@@ -3438,6 +3444,10 @@ function App() {
             // Prefer Tesseract's own line text: it preserves its recognition
             // reading order for Arabic/English mixtures. Re-sorting individual
             // words by x-coordinate can reverse RTL word order and scramble lines.
+            const diagnostic = { page: pageNumber, canvasWidth: ocrCanvas.width, canvasHeight: ocrCanvas.height, score: bestScore, characters: String(recognition?.data?.text || "").replace(/\s/g, "").length, lines: (recognition?.data?.lines || []).length, words: (recognition?.data?.words || []).length };
+            ocrDiagnostics.push(diagnostic);
+            console.info("[KivPDF PDF-to-Word OCR diagnostic]", diagnostic);
+            ocrDiagnosticStage = "page-" + pageNumber + "-merge";
             const recognizedLines = (recognition.data.lines || []).filter(line =>
               line.text && line.text.trim() && line.bbox &&
               Number.isFinite(line.bbox.x0) && Number.isFinite(line.bbox.y0) &&
@@ -3903,7 +3913,12 @@ function App() {
       }
     } catch (err) {
       console.error(name + " error:", err);
-      setNewToolError(err.message || "Could not process this PDF.");
+      if (name === "PDF to Word") {
+        console.error("[KivPDF PDF-to-Word diagnostic summary]", { stage: ocrDiagnosticStage, pages: ocrDiagnostics });
+        setNewToolError((err.message || "Could not process this PDF.") + " (Diagnostic stage: " + ocrDiagnosticStage + ")");
+      } else {
+        setNewToolError(err.message || "Could not process this PDF.");
+      }
     } finally {
       if (wordOcrWorker) { try { await wordOcrWorker.terminate(); } catch {} }
       if (pdf) { try { await pdf.destroy(); } catch {} }
