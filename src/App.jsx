@@ -1824,8 +1824,7 @@ function App() {
         // Once iOS has entered the native share flow, do not start a second
         // browser download. This prevents duplicate file entries in Files.
         if (error && error.name === "AbortError") return;
-        console.warn("Native file sharing failed; no second download will be started.", error);
-        return;
+        console.warn("Native file sharing failed; falling back to a browser download.", error);
       }
     }
     const url = URL.createObjectURL(blob);
@@ -2764,6 +2763,10 @@ function App() {
       if (!output || output.length < 5) {
         throw new Error("The protected PDF is empty or invalid.");
       }
+      const pdfHeader = String.fromCharCode(...Array.from(output.slice(0, 5)));
+      if (pdfHeader !== "%PDF-") {
+        throw new Error("QPDF did not produce a valid PDF file.");
+      }
 
       setProtectResult({
         title: "PDF protected successfully!",
@@ -3021,6 +3024,7 @@ function App() {
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
         setLoading("ocr-" + pageNumber);
         const page = await pdf.getPage(pageNumber);
+        try {
         const textContent = await page.getTextContent();
         const textItems = textContent.items.filter(item => typeof item.str === "string");
         const nativeText = textItems
@@ -3069,6 +3073,8 @@ function App() {
         // or clear extraction artifacts such as replacement/private-use glyphs.
         if (ocrForce || nativeText.replace(/\s/g, "").length < 20 || hasSuspiciousText) {
           if (!worker) worker = await createWorker(ocrLanguage);
+          let canvas;
+          try {
           // Cover pages often mix logos, decorative marks and small title text.
           // Render only the first page at a higher resolution, while capping the
           // largest dimension to avoid excessive canvas memory on unusually large PDFs.
@@ -3076,7 +3082,7 @@ function App() {
           // Bound canvas dimensions to reduce peak memory on mobile Safari.
           const targetScale = Math.min(2.5, 2800 / Math.max(baseViewport.width, baseViewport.height));
           const viewport = page.getViewport({ scale: targetScale });
-          const canvas = document.createElement("canvas");
+          canvas = document.createElement("canvas");
           const context = canvas.getContext("2d", { willReadFrequently: pageNumber === 1 });
           if (!context) throw new Error("Your browser could not create an OCR canvas.");
           canvas.width = Math.ceil(viewport.width);
@@ -3129,14 +3135,20 @@ function App() {
             pageText = recognizedText;
             usedOcr = true;
           }
-          canvas.width = 0;
-          canvas.height = 0;
+          } finally {
+            if (canvas) {
+              canvas.width = 0;
+              canvas.height = 0;
+            }
+          }
         }
 
         if (usedOcr) ocrPages++;
         fullText += "\n\n--- Page " + pageNumber + " ---\n\n";
         fullText += pageText || "[No text detected]";
-        page.cleanup();
+        } finally {
+          page.cleanup();
+        }
       }
 
       const detectedCharacters = fullText
