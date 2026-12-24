@@ -3601,25 +3601,45 @@ function App() {
           }).filter(line => line.text.trim());
 
           ocrDiagnosticStage = "page-" + pageNumber + "-table-layout";
-          // Repeated text-column anchors are reconstructed as native Word tables.
+          // Table reconstruction is best-effort: malformed or incomplete OCR
+          // geometry must never prevent the editable text document from being created.
           const tableRegions = [];
-          let candidate = [];
-          const alignedRows = (a, b) => a.sourceItems.length === b.sourceItems.length && a.sourceItems.length >= 2 && a.sourceItems.length <= 8 &&
-            a.sourceItems.every((item, index) => Math.abs(item.x - b.sourceItems[index].x) <= 14);
-          const flushTableCandidate = () => {
-            if (candidate.length >= 3) tableRegions.push({ start: candidate[0], rows: candidate });
-            candidate = [];
-          };
-          for (const line of pageLines) {
-            const previous = candidate[candidate.length - 1];
-            const closeVertically = previous && Math.abs(previous.y - line.y) <= Math.max(42, line.fontSize * 3.2);
-            if (previous && closeVertically && alignedRows(previous, line)) candidate.push(line);
-            else {
-              flushTableCandidate();
-              if (line.sourceItems.length >= 2 && line.sourceItems.length <= 8) candidate.push(line);
+          try {
+            let candidate = [];
+            const getItems = line => Array.isArray(line?.sourceItems)
+              ? line.sourceItems.filter(item => item && Number.isFinite(item.x))
+              : [];
+            const alignedRows = (a, b) => {
+              const aItems = getItems(a);
+              const bItems = getItems(b);
+              return aItems.length === bItems.length && aItems.length >= 2 && aItems.length <= 8 &&
+                aItems.every((item, index) => Math.abs(item.x - bItems[index].x) <= 14);
+            };
+            const flushTableCandidate = () => {
+              if (candidate.length >= 3) tableRegions.push({ start: candidate[0], rows: candidate });
+              candidate = [];
+            };
+            for (const line of pageLines) {
+              if (!line || !Number.isFinite(line.y)) {
+                flushTableCandidate();
+                continue;
+              }
+              const itemCount = getItems(line).length;
+              const previous = candidate[candidate.length - 1];
+              const closeVertically = previous &&
+                Number.isFinite(previous.y) &&
+                Math.abs(previous.y - line.y) <= Math.max(42, (Number.isFinite(line.fontSize) ? line.fontSize : 11) * 3.2);
+              if (previous && closeVertically && alignedRows(previous, line)) candidate.push(line);
+              else {
+                flushTableCandidate();
+                if (itemCount >= 2 && itemCount <= 8) candidate.push(line);
+              }
             }
+            flushTableCandidate();
+          } catch (tableLayoutError) {
+            console.warn("KivPDF table reconstruction skipped for page " + pageNumber, tableLayoutError);
+            tableRegions.length = 0;
           }
-          flushTableCandidate();
           pages.push({ lines: pageLines, tables: tableRegions, width: viewport.width, height: viewport.height });
           page.cleanup();
         }
