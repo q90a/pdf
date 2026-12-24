@@ -75,9 +75,17 @@ def normalize_page_result(raw_result: Any) -> list[dict[str, Any]]:
     page_lines = raw_result[0] if isinstance(raw_result, list) and raw_result else []
     for item in page_lines or []:
         try:
-            text, confidence = item[1]
+            box, (text, confidence) = item
             if text:
-                lines.append({"text": str(text), "confidence": float(confidence)})
+                normalized_box = [
+                    [float(point[0]), float(point[1])]
+                    for point in box
+                ]
+                lines.append({
+                    "text": str(text),
+                    "confidence": float(confidence),
+                    "bbox": normalized_box,
+                })
         except (IndexError, TypeError, ValueError):
             continue
     return lines
