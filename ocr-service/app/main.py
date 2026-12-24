@@ -128,19 +128,24 @@ def create_searchable_pdf(pdf_bytes: bytes, ocr_result: dict[str, Any]) -> bytes
                         continue
                     is_rtl = any("\\u0600" <= char <= "\\u08ff" for char in text)
                     font = fitz.Font(fontfile="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-                    font_size = max(4.0, min(rect.height * 0.82, 72.0))
-                    overflow = writer.fill_textbox(
-                        rect,
+                    width_at_one = font.text_length(text, fontsize=1)
+                    if width_at_one <= 0:
+                        continue
+                    font_size = min(
+                        rect.height * 0.85,
+                        (rect.width / width_at_one) * 0.94,
+                        72.0,
+                    )
+                    if font_size < 3.0:
+                        continue
+                    baseline = rect.y1 - font_size * 0.25
+                    writer.append(
+                        (rect.x0, baseline),
                         text,
                         font=font,
                         fontsize=font_size,
-                        align=fitz.TEXT_ALIGN_RIGHT if is_rtl else fitz.TEXT_ALIGN_LEFT,
                         right_to_left=is_rtl,
-                        warn=False,
                     )
-                    if overflow:
-                        # Do not add a partial line if it cannot fit its OCR box.
-                        continue
                 except (TypeError, ValueError, RuntimeError):
                     continue
             writer.write_text(page, render_mode=3, overlay=True)
