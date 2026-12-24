@@ -3326,8 +3326,18 @@ function App() {
           // Use the bilingual Arabic + English recognizer for scanned pages.
           // OCR remains page-by-page; pages with native text keep their native text.
           if (!lines.some(line => line.items.some(item => item.str.trim().length > 0))) {
-            if (!wordOcrWorker) wordOcrWorker = await createWorker("ara+eng");
-            const ocrScale = 2.5;
+            if (!wordOcrWorker) {
+              wordOcrWorker = await createWorker("ara+eng");
+              // Scanned book pages are predominantly paragraph blocks. Explicitly
+              // configure Tesseract for block-level reading and preserve spaces
+              // between recognized words instead of relying on its sparse default.
+              await wordOcrWorker.setParameters({
+                tessedit_pageseg_mode: "6",
+                preserve_interword_spaces: "1"
+              });
+            }
+            // Render above screen resolution to retain Arabic dots and diacritics.
+            const ocrScale = 3;
             const ocrViewport = page.getViewport({ scale: ocrScale });
             const ocrCanvas = document.createElement("canvas");
             ocrCanvas.width = Math.ceil(ocrViewport.width);
