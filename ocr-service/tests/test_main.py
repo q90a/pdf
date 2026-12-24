@@ -1,6 +1,6 @@
 import unittest
 from io import BytesIO
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from starlette.datastructures import Headers, UploadFile
 
@@ -54,6 +54,29 @@ class OCRServiceUnitTests(unittest.TestCase):
             file=BytesIO(payload),
             headers=Headers({"content-type": content_type}),
         )
+
+    def test_ocr_converts_rendered_rgb_pixels_to_bgr_before_engine_call(self):
+        import fitz
+        import numpy as np
+
+        pdf = fitz.open()
+        page = pdf.new_page(width=100, height=100)
+        page.draw_rect(page.rect, color=None, fill=(1, 0, 0))
+        payload = pdf.tobytes()
+        pdf.close()
+
+        engine = Mock()
+        engine.ocr.side_effect = lambda image, cls=True: (
+            self.assertTrue(np.array_equal(image[100, 100], [0, 0, 255]))
+            or [[[[[0, 0], [1, 0], [1, 1], [0, 1]], ("red page", 0.99)]]]
+        )
+
+        with patch.object(main, "get_engine", return_value=engine):
+            result = main.recognize_pdf(self.make_upload(payload), language="eng")
+
+        self.assertEqual(result["text"], "red page")
+        self.assertEqual(result["page_count"], 1)
+        engine.ocr.assert_called_once()
 
     def test_ocr_rejects_unsupported_language_before_processing(self):
         with self.assertRaises(main.HTTPException) as error:
