@@ -3356,9 +3356,21 @@ function App() {
           }
 
           lines.sort((a, b) => b.y - a.y);
-          // Use the bilingual Arabic + English recognizer for scanned pages.
-          // OCR remains page-by-page; pages with native text keep their native text.
-          if (!lines.some(line => line.items.some(item => item.str.trim().length > 0))) {
+          const hasNativeText = lines.some(line => line.items.some(item => item.str.trim().length > 0));
+          // Mixed pages can contain selectable text alongside raster images.
+          // Detect image-painting operators so those image regions are not silently skipped.
+          const operatorList = await page.getOperatorList();
+          const imageOperatorNames = [
+            "paintImageXObject", "paintInlineImageXObject", "paintImageMaskXObject",
+            "paintImageMaskXObjectGroup", "paintImageXObjectRepeat", "paintJpegXObject"
+          ];
+          const imageOperatorCodes = new Set(imageOperatorNames
+            .map(operatorName => pdfjsLib.OPS[operatorName])
+            .filter(code => Number.isInteger(code)));
+          const hasPageImages = operatorList.fnArray.some(operator => imageOperatorCodes.has(operator));
+          // Keep text-only pages fast; OCR image-containing pages and merge only
+          // OCR lines that do not substantially overlap existing native text.
+          if (!hasNativeText || hasPageImages) {
             if (!wordOcrWorker) wordOcrWorker = await createWorker("ara+eng");
             const baseOcrViewport = page.getViewport({ scale: 1 });
             const ocrScale = Math.min(
@@ -3453,8 +3465,30 @@ function App() {
                 });
               });
             }
-            lines.push(...ocrLines);
-            if (ocrLines.length) wordOcrPageCount++;
+            const nativeBounds = lines.map(line => {
+              const items = line.items || [];
+              if (!items.length) return null;
+              const x0 = Math.min(...items.map(item => item.x));
+              const x1 = Math.max(...items.map(item => item.x + item.width));
+              const fontSize = items.reduce((sum, item) => sum + item.fontSize, 0) / items.length;
+              return { x0, x1, y: line.y, fontSize };
+            }).filter(Boolean);
+            const uniqueOcrLines = ocrLines.filter(ocrLine => {
+              const item = ocrLine.items?.[0];
+              if (!item) return false;
+              const x0 = item.x;
+              const x1 = item.x + item.width;
+              const ocrWidth = Math.max(1, x1 - x0);
+              const duplicate = nativeBounds.some(native => {
+                const overlapX = Math.max(0, Math.min(x1, native.x1) - Math.max(x0, native.x0));
+                const overlapRatio = overlapX / Math.min(ocrWidth, Math.max(1, native.x1 - native.x0));
+                const verticalTolerance = Math.max(item.fontSize || 8, native.fontSize || 8) * 0.8;
+                return overlapRatio >= 0.25 && Math.abs(ocrLine.y - native.y) <= verticalTolerance;
+              });
+              return !duplicate;
+            });
+            lines.push(...uniqueOcrLines);
+            if (uniqueOcrLines.length) wordOcrPageCount++;
             ocrCanvas.width = 0;
             ocrCanvas.height = 0;
           }
