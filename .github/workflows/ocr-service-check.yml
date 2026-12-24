@@ -29,8 +29,26 @@ jobs:
 
   docker-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Build OCR service image
         run: docker build --tag kivpdf-ocr:ci ./ocr-service
+      - name: Smoke-test service startup and health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker run -d -p 8000:8000 \
+            -e APP_ENV=production \
+            -e OCR_API_TOKEN=ci-test-token \
+            kivpdf-ocr:ci)"
+          cleanup() { docker logs "$container_id" || true; docker rm -f "$container_id" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "OCR service did not become healthy in time."
+          exit 1
