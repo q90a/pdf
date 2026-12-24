@@ -22,11 +22,6 @@ jobs:
           test -s ocr-service/requirements.txt
           test -s ocr-service/Dockerfile
           test -s ocr-service/app/main.py
-      - name: Run OCR service unit tests
-        working-directory: ocr-service
-        env:
-          PYTHONPATH: .
-        run: python -m unittest discover -s tests -v
 
   docker-build:
     runs-on: ubuntu-latest
@@ -35,6 +30,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build OCR service image
         run: docker build --tag kivpdf-ocr:ci ./ocr-service
+      - name: Run OCR service unit tests inside the built image
+        run: docker run --rm kivpdf-ocr:ci python -m unittest discover -s tests -v
       - name: Smoke-test service startup and health endpoint
         shell: bash
         run: |
