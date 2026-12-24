@@ -1,4 +1,4 @@
-name: OCR service syntax check
+name: OCR service checks
 
 on:
   pull_request:
@@ -9,6 +9,7 @@ on:
     paths:
       - "ocr-service/**"
       - ".github/workflows/ocr-service-check.yml"
+  workflow_dispatch:
 
 jobs:
   python-syntax:
@@ -25,3 +26,11 @@ jobs:
           test -s ocr-service/requirements.txt
           test -s ocr-service/Dockerfile
           test -s ocr-service/app/main.py
+
+  docker-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build OCR service image
+        run: docker build --tag kivpdf-ocr:ci ./ocr-service
