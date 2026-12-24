@@ -3500,11 +3500,10 @@ function App() {
           return '<w:p><w:pPr>' + paragraphProperties + '</w:pPr>' + runs + '</w:p>';
         };
 
-        // Stable hybrid DOCX layout:
-        // 1) Each source page is a normal INLINE image paragraph (never a floating anchor).
-        // 2) OCR/native text is provided as editable Word text in a clearly separated
-        //    transcript section, page by page. This avoids unreliable image/text overlays
-        //    and prevents Word from silently moving floating page backgrounds.
+        // Editable-first DOCX layout:
+        // 1) OCR/native text is the primary document content and appears first as editable Word text.
+        // 2) Original PDF pages are retained afterward as visual references, not placed ahead
+        //    of the editable content. Images remain inline to avoid floating-layout issues.
         const zip = new JSZip();
         const wordFolder = zip.folder("word");
         const mediaFolder = wordFolder.folder("media");
@@ -3546,7 +3545,7 @@ function App() {
           visualPageParts.push(inlineImage);
 
           if (pageIndex === 0) {
-            transcriptParts.push('<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="30"/></w:rPr><w:t>Editable text transcript</w:t></w:r></w:p>');
+            transcriptParts.push('<w:p><w:pPr><w:spacing w:after="240"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="30"/></w:rPr><w:t>Editable text</w:t></w:r></w:p>');
           }
           transcriptParts.push('<w:p><w:pPr>' + (pageIndex ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="240" w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t>Page ' + (pageIndex + 1) + '</w:t></w:r></w:p>');
           for (const line of pages[pageIndex].lines || []) {
@@ -3591,7 +3590,9 @@ function App() {
         wordFolder.file("document.xml",
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
-          '<w:body>' + visualPageParts.join("") + transcriptParts.join("") +
+          '<w:body>' + transcriptParts.join("") +
+          '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="30"/></w:rPr><w:t>Original PDF pages (visual reference)</w:t></w:r></w:p>' +
+          visualPageParts.join("") +
           '<w:sectPr><w:pgSz w:w="' + pageWidthTwips + '" w:h="' + pageHeightTwips + '"' + orientation + '/>' +
           '<w:pgMar w:top="360" w:right="360" w:bottom="360" w:left="360" w:header="0" w:footer="0" w:gutter="0"/>' +
           '</w:sectPr></w:body></w:document>'
