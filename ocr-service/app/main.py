@@ -134,7 +134,6 @@ def create_searchable_pdf(pdf_bytes: bytes, ocr_result: dict[str, Any]) -> bytes
                         text,
                         font=font,
                         fontsize=font_size,
-                        min_fontsize=max(3.0, font_size * 0.55),
                         align=fitz.TEXT_ALIGN_RIGHT if is_rtl else fitz.TEXT_ALIGN_LEFT,
                         right_to_left=is_rtl,
                         warn=False,
