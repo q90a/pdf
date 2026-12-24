@@ -6,11 +6,12 @@ A separate, CPU-only FastAPI service for scanned-PDF text recognition. It is int
 
 - Accepts PDF uploads and renders pages in memory with PyMuPDF.
 - Runs PaddleOCR with angle classification.
-- Returns recognized text and per-line confidence values as JSON.
+- Returns recognized text, per-line confidence values, and line bounding boxes as JSON.
+- Can generate a searchable PDF by adding an invisible selectable text layer while preserving the rendered page artwork.
 - Starts with English and Arabic only. Do not expose additional language choices in KivPDF until their PaddleOCR model identifiers, downloads, and real-document quality have been verified.
 - Does not store uploaded files on disk.
 
-This first milestone is an OCR text-extraction API. It does **not** yet create a searchable PDF text layer or editable DOCX output; those require a separate, tested document-generation step.
+Searchable-PDF output is implemented and covered by unit tests for text extraction and unchanged page rendering. Editable DOCX output is not implemented yet. OCR recognition quality on representative real Arabic and English scans still needs validation.
 
 ## Run locally
 
@@ -62,5 +63,6 @@ For production, configure HTTPS, a strong `OCR_API_TOKEN`, exact CORS origins, r
 1. Deploy and verify `/health` and `/v1/languages`.
 2. Test English and Arabic scans with representative PDFs and measure CER/WER and reading order.
 3. Add a server-side authenticated proxy and connect the KivPDF OCR screen.
-4. Implement searchable-PDF output and DOCX export only after OCR output and right-to-left ordering are validated.
-5. Expand language support one model at a time, with regression samples for every language.
+4. Validate searchable-PDF placement and OCR reading order on representative Arabic and English scans.
+5. Implement editable DOCX export after OCR quality and layout behavior are validated.
+6. Expand language support one model at a time, with regression samples for every language.
