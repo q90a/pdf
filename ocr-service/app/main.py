@@ -126,7 +126,7 @@ def create_searchable_pdf(pdf_bytes: bytes, ocr_result: dict[str, Any]) -> bytes
                     ) & page.rect
                     if rect.is_empty or rect.width <= 0 or rect.height <= 0:
                         continue
-                    is_rtl = any("\\u0600" <= char <= "\\u08ff" for char in text)
+                    is_rtl = any(0x0600 <= ord(char) <= 0x08FF for char in text)
                     font = fitz.Font(fontfile="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
                     width_at_one = font.text_length(text, fontsize=1)
                     if width_at_one <= 0:
