@@ -3099,9 +3099,9 @@ function App() {
           }
 
           const cleanRecognizedText = result => (result.data.text || "")
-            .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, " ")
-            .replace(/[ \\t]+/g, " ")
-            .replace(/\\n{3,}/g, "\\n\\n")
+            .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
+            .replace(/[ \t]+/g, " ")
+            .replace(/\n{3,}/g, "\n\n")
             .trim();
 
           let recognition = await worker.recognize(canvas);
@@ -3140,9 +3140,9 @@ function App() {
       }
 
       const detectedCharacters = fullText
-        .replace(/--- Page \\d+ ---/g, "")
-        .replace(/\\[No text detected\\]/g, "")
-        .replace(/\\s/g, "").length;
+        .replace(/--- Page \d+ ---/g, "")
+        .replace(/\[No text detected\]/g, "")
+        .replace(/\s/g, "").length;
       if (!detectedCharacters) {
         throw new Error("No text was recognized. Try a clearer scan or split the newspaper page into smaller sections.");
       }
