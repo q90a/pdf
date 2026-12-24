@@ -30,7 +30,8 @@ The first OCR request downloads PaddleOCR model files. Allow sufficient disk spa
 
 - `GET /health` — liveness check.
 - `GET /v1/languages` — currently enabled language identifiers.
-- `POST /v1/ocr?language=ara` — multipart PDF upload. Use `language=eng` for English.
+- `POST /v1/ocr?language=ara` — multipart PDF upload; returns recognized text and line geometry as JSON. Use `language=eng` for English.
+- `POST /v1/ocr/searchable-pdf?language=ara` — multipart PDF upload; returns the original PDF artwork with an invisible, selectable OCR text layer. Use `language=eng` for English.
 
 Example:
 
