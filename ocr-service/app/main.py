@@ -16,6 +16,9 @@ MAX_FILE_BYTES = int(os.getenv("OCR_MAX_FILE_BYTES", str(20 * 1024 * 1024)))
 MAX_PAGES = int(os.getenv("OCR_MAX_PAGES", "20"))
 RENDER_SCALE = float(os.getenv("OCR_RENDER_SCALE", "2.0"))
 API_TOKEN = os.getenv("OCR_API_TOKEN", "").strip()
+APP_ENV = os.getenv("APP_ENV", "development").lower()
+if APP_ENV == "production" and not API_TOKEN:
+    raise RuntimeError("OCR_API_TOKEN must be set when APP_ENV=production")
 
 # Start with two explicitly tested language identifiers. Expand only after
 # verifying model availability and quality for each language.
@@ -90,7 +93,7 @@ def languages() -> dict[str, list[str]]:
 
 
 @app.post("/v1/ocr")
-async def recognize_pdf(
+def recognize_pdf(
     file: UploadFile = File(...),
     language: str = "eng",
     authorization: str | None = Header(default=None),
@@ -111,7 +114,7 @@ async def recognize_pdf(
     if file.content_type not in {"application/pdf", "application/octet-stream"}:
         raise HTTPException(status_code=415, detail="Please upload a PDF file")
 
-    payload = await file.read(MAX_FILE_BYTES + 1)
+    payload = file.file.read(MAX_FILE_BYTES + 1)
     if len(payload) > MAX_FILE_BYTES:
         raise HTTPException(status_code=413, detail="PDF exceeds the upload size limit")
     if not payload.startswith(b"%PDF-"):
