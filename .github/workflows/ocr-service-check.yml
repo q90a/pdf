@@ -1,0 +1,28 @@
+name: OCR service syntax check
+
+on:
+  pull_request:
+    paths:
+      - "ocr-service/**"
+      - ".github/workflows/ocr-service-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ocr-service/**"
+      - ".github/workflows/ocr-service-check.yml"
+
+jobs:
+  python-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Compile Python sources
+        run: python -m compileall -q ocr-service/app
+      - name: Check service files
+        run: |
+          test -s ocr-service/requirements.txt
+          test -s ocr-service/Dockerfile
+          test -s ocr-service/app/main.py
