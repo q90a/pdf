@@ -1,8 +1,9 @@
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
 python-multipart==0.0.20
+--extra-index-url https://www.paddlepaddle.org.cn/packages/stable/cpu/
 paddlepaddle==2.6.2
-paddleocr==2.7.3.4
+paddleocr==2.7.3
 PyMuPDF==1.25.1
 numpy<2
 opencv-python-headless==4.6.0.66
