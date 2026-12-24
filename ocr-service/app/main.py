@@ -22,7 +22,7 @@ if APP_ENV == "production" and not API_TOKEN:
 
 # Start with two explicitly tested language identifiers. Expand only after
 # verifying model availability and quality for each language.
-SUPPORTED_LANGUAGES = {"en", "ar"}
+SUPPORTED_LANGUAGES = {"en", "arabic"}
 _engine_lock = threading.Lock()
 
 
@@ -100,7 +100,7 @@ def recognize_pdf(
 ) -> dict[str, Any]:
     check_authorization(authorization)
 
-    language_map = {"eng": "en", "ara": "ar", "en": "en", "ar": "ar"}
+    language_map = {"eng": "en", "en": "en", "ara": "arabic", "ar": "arabic", "arabic": "arabic"}
     engine_language = language_map.get(language.lower())
     if engine_language not in SUPPORTED_LANGUAGES:
         raise HTTPException(
@@ -140,6 +140,13 @@ def recognize_pdf(
             full_text = []
             with _engine_lock:
                 for page_number, page in enumerate(document, start=1):
+                    render_width = page.rect.width * RENDER_SCALE
+                    render_height = page.rect.height * RENDER_SCALE
+                    if render_width * render_height > 40_000_000:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=f"Page {page_number} dimensions exceed the OCR pixel limit",
+                        )
                     pixmap = page.get_pixmap(
                         matrix=fitz.Matrix(RENDER_SCALE, RENDER_SCALE),
                         colorspace=fitz.csRGB,
