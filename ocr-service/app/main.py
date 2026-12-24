@@ -22,7 +22,7 @@ if APP_ENV == "production" and not API_TOKEN:
 
 # Start with two explicitly tested language identifiers. Expand only after
 # verifying model availability and quality for each language.
-SUPPORTED_LANGUAGES = {"en", "arabic"}
+SUPPORTED_LANGUAGES = {"en", "ar"}
 _engine_lock = threading.Lock()
 
 
@@ -100,7 +100,7 @@ def recognize_pdf(
 ) -> dict[str, Any]:
     check_authorization(authorization)
 
-    language_map = {"eng": "en", "en": "en", "ara": "arabic", "ar": "arabic", "arabic": "arabic"}
+    language_map = {"eng": "en", "en": "en", "ara": "ar", "ar": "ar"}
     engine_language = language_map.get(language.lower())
     if engine_language not in SUPPORTED_LANGUAGES:
         raise HTTPException(
