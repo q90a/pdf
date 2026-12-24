@@ -3373,6 +3373,13 @@ function App() {
           const imageOperatorCodes = new Set(imageOperatorNames
             .map(operatorName => pdfjsLib.OPS[operatorName])
             .filter(code => Number.isInteger(code)));
+          const imageOperatorCounts = {};
+          for (const operatorName of imageOperatorNames) {
+            const operatorCode = pdfjsLib.OPS[operatorName];
+            if (Number.isInteger(operatorCode)) {
+              imageOperatorCounts[operatorName] = operatorList.fnArray.filter(operator => operator === operatorCode).length;
+            }
+          }
           const hasPageImages = operatorList.fnArray.some(operator => imageOperatorCodes.has(operator));
           // Keep text-only pages fast; OCR image-containing pages and merge only
           // OCR lines that do not substantially overlap existing native text.
@@ -3474,7 +3481,20 @@ function App() {
             // Prefer Tesseract's own line text: it preserves its recognition
             // reading order for Arabic/English mixtures. Re-sorting individual
             // words by x-coordinate can reverse RTL word order and scramble lines.
-            const diagnostic = { page: pageNumber, canvasWidth: ocrCanvas.width, canvasHeight: ocrCanvas.height, pixelProbe, score: bestScore, characters: String(recognition?.data?.text || "").replace(/\s/g, "").length, lines: (recognition?.data?.lines || []).length, words: (recognition?.data?.words || []).length };
+            const diagnostic = {
+              page: pageNumber,
+              canvasWidth: ocrCanvas.width,
+              canvasHeight: ocrCanvas.height,
+              viewport: { width: ocrViewport.width, height: ocrViewport.height, rotation: page.rotate },
+              operatorCount: operatorList.fnArray.length,
+              imageOperatorCounts,
+              hasPageImages,
+              pixelProbe,
+              score: bestScore,
+              characters: String(recognition?.data?.text || "").replace(/\s/g, "").length,
+              lines: (recognition?.data?.lines || []).length,
+              words: (recognition?.data?.words || []).length
+            };
             ocrDiagnostics.push(diagnostic);
             console.info("[KivPDF PDF-to-Word OCR diagnostic]", diagnostic);
             ocrDiagnosticStage = "page-" + pageNumber + "-merge";
