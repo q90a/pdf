@@ -5,10 +5,6 @@ on:
     paths:
       - "ocr-service/**"
       - ".github/workflows/ocr-service-check.yml"
-  push:
-    paths:
-      - "ocr-service/**"
-      - ".github/workflows/ocr-service-check.yml"
   workflow_dispatch:
 
 jobs:
