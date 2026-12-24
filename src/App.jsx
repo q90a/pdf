@@ -4572,7 +4572,7 @@ function App() {
         <section className="upload-box" id="ocr" style={selectedTool?.name === "PDF to Word" ? { display: "none" } : undefined}>
           <div className="upload-icon"><Search size={36} /></div>
           <h2>OCR PDF</h2>
-          <p>Separate OCR tool: extracts recognized text into a .txt file. It does not run during PDF to Word conversion. To get one Word file only, use the PDF to Word tool.</p>
+          <p>Extract text from scanned PDF pages into a .txt file. Choose the document's main language below. For documents containing multiple languages, run OCR separately for each language; automatic mixed-language recognition is not enabled yet. OCR models are downloaded when needed and processed in your browser.</p>
 
           <label className="upload-button">
             Choose a PDF file
@@ -4602,6 +4602,34 @@ function App() {
             >
               <option value="eng">English</option>
               <option value="ara">Arabic</option>
+              <option value="fra">French</option>
+              <option value="deu">German</option>
+              <option value="spa">Spanish</option>
+              <option value="por">Portuguese</option>
+              <option value="ita">Italian</option>
+              <option value="nld">Dutch</option>
+              <option value="rus">Russian</option>
+              <option value="ukr">Ukrainian</option>
+              <option value="ell">Greek</option>
+              <option value="hin">Hindi</option>
+              <option value="ben">Bengali</option>
+              <option value="tam">Tamil</option>
+              <option value="tel">Telugu</option>
+              <option value="chi_sim">Chinese (Simplified)</option>
+              <option value="jpn">Japanese</option>
+              <option value="kor">Korean</option>
+              <option value="tha">Thai</option>
+              <option value="heb">Hebrew</option>
+              <option value="fas">Persian</option>
+              <option value="urd">Urdu</option>
+              <option value="vie">Vietnamese</option>
+              <option value="ind">Indonesian</option>
+              <option value="swa">Swahili</option>
+              <option value="kat">Georgian</option>
+              <option value="hye">Armenian</option>
+              <option value="mya">Burmese</option>
+              <option value="nep">Nepali</option>
+              <option value="pol">Polish</option>
             </select>
           </div>
 
