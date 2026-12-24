@@ -3360,7 +3360,11 @@ function App() {
           // OCR remains page-by-page; pages with native text keep their native text.
           if (!lines.some(line => line.items.some(item => item.str.trim().length > 0))) {
             if (!wordOcrWorker) wordOcrWorker = await createWorker("ara+eng");
-            const ocrScale = 2.5;
+            const baseOcrViewport = page.getViewport({ scale: 1 });
+            const ocrScale = Math.min(
+              2.5,
+              2800 / Math.max(baseOcrViewport.width, baseOcrViewport.height)
+            );
             const ocrViewport = page.getViewport({ scale: ocrScale });
             const ocrCanvas = document.createElement("canvas");
             ocrCanvas.width = Math.ceil(ocrViewport.width);
