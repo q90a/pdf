@@ -3384,7 +3384,57 @@ function App() {
             const ocrContext = ocrCanvas.getContext("2d", { willReadFrequently: true });
             if (!ocrContext) throw new Error("Your browser could not create an OCR canvas for page " + pageNumber + ".");
             await page.render({ canvasContext: ocrContext, viewport: ocrViewport }).promise;
-            const recognition = await wordOcrWorker.recognize(ocrCanvas);
+            // Try multiple page-segmentation modes when the first pass is empty
+            // or unusually weak. Old newspaper scans often contain narrow columns,
+            // faded ink, and uneven backgrounds that do not suit the default mode.
+            const scoreRecognition = result => {
+              const textLength = String(result?.data?.text || "").replace(/\\s/g, "").length;
+              const lineLength = (result?.data?.lines || [])
+                .reduce((sum, line) => sum + String(line.text || "").replace(/\\s/g, "").length, 0);
+              return Math.max(textLength, lineLength);
+            };
+            let recognition = await wordOcrWorker.recognize(ocrCanvas);
+            let bestScore = scoreRecognition(recognition);
+            if (bestScore < 40) {
+              const enhancedCanvas = document.createElement("canvas");
+              try {
+                enhancedCanvas.width = ocrCanvas.width;
+                enhancedCanvas.height = ocrCanvas.height;
+                const enhancedContext = enhancedCanvas.getContext("2d", { willReadFrequently: true });
+                if (enhancedContext) {
+                  enhancedContext.drawImage(ocrCanvas, 0, 0);
+                  const image = enhancedContext.getImageData(0, 0, enhancedCanvas.width, enhancedCanvas.height);
+                  const pixels = image.data;
+                  for (let pixel = 0; pixel < pixels.length; pixel += 4) {
+                    const gray = 0.299 * pixels[pixel] + 0.587 * pixels[pixel + 1] + 0.114 * pixels[pixel + 2];
+                    const enhanced = Math.max(0, Math.min(255, (gray - 128) * 1.35 + 128));
+                    pixels[pixel] = enhanced;
+                    pixels[pixel + 1] = enhanced;
+                    pixels[pixel + 2] = enhanced;
+                  }
+                  enhancedContext.putImageData(image, 0, 0);
+                  for (const candidate of [
+                    { canvas: ocrCanvas, mode: "11" },
+                    { canvas: ocrCanvas, mode: "6" },
+                    { canvas: enhancedCanvas, mode: "11" },
+                    { canvas: enhancedCanvas, mode: "6" }
+                  ]) {
+                    await wordOcrWorker.setParameters({ tessedit_pageseg_mode: candidate.mode });
+                    const attempt = await wordOcrWorker.recognize(candidate.canvas);
+                    const attemptScore = scoreRecognition(attempt);
+                    if (attemptScore > bestScore) {
+                      recognition = attempt;
+                      bestScore = attemptScore;
+                    }
+                    if (bestScore >= 40) break;
+                  }
+                }
+              } finally {
+                enhancedCanvas.width = 0;
+                enhancedCanvas.height = 0;
+                await wordOcrWorker.setParameters({ tessedit_pageseg_mode: "3" });
+              }
+            }
             // Prefer Tesseract's own line text: it preserves its recognition
             // reading order for Arabic/English mixtures. Re-sorting individual
             // words by x-coordinate can reverse RTL word order and scramble lines.
