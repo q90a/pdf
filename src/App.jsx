@@ -3451,8 +3451,11 @@ function App() {
             ocrDiagnostics.push(diagnostic);
             console.info("[KivPDF PDF-to-Word OCR diagnostic]", diagnostic);
             ocrDiagnosticStage = "page-" + pageNumber + "-merge";
-            const recognizedLines = (recognition.data.lines || []).filter(line =>
-              line.text && line.text.trim() && line.bbox &&
+            const recognitionData = recognition?.data || {};
+            const recognitionLines = Array.isArray(recognitionData.lines) ? recognitionData.lines : [];
+            const recognitionWords = Array.isArray(recognitionData.words) ? recognitionData.words : [];
+            const recognizedLines = recognitionLines.filter(line =>
+              typeof line?.text === "string" && line.text.trim() && line.bbox &&
               Number.isFinite(line.bbox.x0) && Number.isFinite(line.bbox.y0) &&
               Number.isFinite(line.bbox.x1) && Number.isFinite(line.bbox.y1)
             );
@@ -3480,8 +3483,8 @@ function App() {
 
             // Fall back to word boxes only if Tesseract did not return line data.
             if (!ocrLines.length) {
-              const words = (recognition.data.words || []).filter(word =>
-                word.text && word.text.trim() && word.bbox &&
+              const words = recognitionWords.filter(word =>
+                typeof word?.text === "string" && word.text.trim() && word.bbox &&
                 Number.isFinite(word.bbox.x0) && Number.isFinite(word.bbox.y0) &&
                 Number.isFinite(word.bbox.x1) && Number.isFinite(word.bbox.y1)
               );
@@ -3510,9 +3513,9 @@ function App() {
             // Some Tesseract responses contain recognized line/word data while
             // the top-level data.text field is empty. Rebuild a text fallback
             // from those recognized items before deciding that the page is blank.
-            const fallbackOcrText = String(recognition.data.text || "").trim() ||
-              (recognition.data.lines || []).map(line => String(line.text || "").trim()).filter(Boolean).join("\n") ||
-              (recognition.data.words || []).map(word => String(word.text || "").trim()).filter(Boolean).join(" ");
+            const fallbackOcrText = String(recognitionData.text || "").trim() ||
+              recognitionLines.map(line => String(line?.text || "").trim()).filter(Boolean).join("\n") ||
+              recognitionWords.map(word => String(word?.text || "").trim()).filter(Boolean).join(" ");
 
             // Fallback for OCR engines that return text but omit usable boxes.
             if (!ocrLines.length && fallbackOcrText) {
