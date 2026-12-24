@@ -9,6 +9,7 @@ import fitz
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 from paddleocr import PaddleOCR
 
@@ -89,6 +90,92 @@ def normalize_page_result(raw_result: Any) -> list[dict[str, Any]]:
         except (IndexError, TypeError, ValueError):
             continue
     return lines
+
+
+def create_searchable_pdf(pdf_bytes: bytes, ocr_result: dict[str, Any]) -> bytes:
+    """Add invisible, selectable text over each OCR line without changing page artwork."""
+    document = fitz.open(stream=BytesIO(pdf_bytes), filetype="pdf")
+    try:
+        pages_by_number = {item["page"]: item for item in ocr_result.get("pages", [])}
+        for page_number, page in enumerate(document, start=1):
+            page_result = pages_by_number.get(page_number, {})
+            writer = fitz.TextWriter(page.rect)
+            for line in page_result.get("lines", []):
+                text = str(line.get("text", "")).strip()
+                box = line.get("bbox")
+                if not text or not isinstance(box, list) or len(box) < 4:
+                    continue
+                try:
+                    points = [fitz.Point(float(p[0]), float(p[1])) for p in box]
+                    left = min(p.x for p in points) / RENDER_SCALE
+                    top = min(p.y for p in points) / RENDER_SCALE
+                    right = max(p.x for p in points) / RENDER_SCALE
+                    bottom = max(p.y for p in points) / RENDER_SCALE
+                    # OCR coordinates are in rendered (rotated) page space.
+                    corners = [
+                        fitz.Point(left, top) * page.derotation_matrix,
+                        fitz.Point(right, top) * page.derotation_matrix,
+                        fitz.Point(right, bottom) * page.derotation_matrix,
+                        fitz.Point(left, bottom) * page.derotation_matrix,
+                    ]
+                    rect = fitz.Rect(
+                        min(p.x for p in corners),
+                        min(p.y for p in corners),
+                        max(p.x for p in corners),
+                        max(p.y for p in corners),
+                    ) & page.rect
+                    if rect.is_empty or rect.width <= 0 or rect.height <= 0:
+                        continue
+                    is_rtl = any("\\u0600" <= char <= "\\u08ff" for char in text)
+                    font = fitz.Font(fontfile="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+                    font_size = max(4.0, min(rect.height * 0.82, 72.0))
+                    overflow = writer.fill_textbox(
+                        rect,
+                        text,
+                        font=font,
+                        fontsize=font_size,
+                        min_fontsize=max(3.0, font_size * 0.55),
+                        align=fitz.TEXT_ALIGN_RIGHT if is_rtl else fitz.TEXT_ALIGN_LEFT,
+                        right_to_left=is_rtl,
+                        warn=False,
+                    )
+                    if overflow:
+                        # Do not add a partial line if it cannot fit its OCR box.
+                        continue
+                except (TypeError, ValueError, RuntimeError):
+                    continue
+            writer.write_text(page, render_mode=3, overlay=True)
+        return document.tobytes(garbage=4, deflate=True)
+    finally:
+        document.close()
+
+
+@app.post("/v1/ocr/searchable-pdf")
+def searchable_pdf(
+    file: UploadFile = File(...),
+    language: str = "eng",
+    authorization: str | None = Header(default=None),
+) -> Response:
+    payload = file.file.read(MAX_FILE_BYTES + 1)
+    if len(payload) > MAX_FILE_BYTES:
+        raise HTTPException(status_code=413, detail="PDF exceeds the upload size limit")
+    # Reuse the exact same validation, language mapping, OCR engine, and auth checks.
+    ocr_upload = UploadFile(
+        filename=file.filename or "upload.pdf",
+        file=BytesIO(payload),
+        headers=file.headers,
+    )
+    result = recognize_pdf(
+        ocr_upload,
+        language=language,
+        authorization=authorization,
+    )
+    output = create_searchable_pdf(payload, result)
+    return Response(
+        content=output,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="searchable.pdf"'},
+    )
 
 
 @app.get("/health")
