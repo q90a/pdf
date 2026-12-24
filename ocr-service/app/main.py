@@ -1,0 +1,169 @@
+import os
+import secrets
+import threading
+from functools import lru_cache
+from io import BytesIO
+from typing import Any
+
+import fitz
+import numpy as np
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from paddleocr import PaddleOCR
+
+APP_VERSION = "0.1.0"
+MAX_FILE_BYTES = int(os.getenv("OCR_MAX_FILE_BYTES", str(20 * 1024 * 1024)))
+MAX_PAGES = int(os.getenv("OCR_MAX_PAGES", "20"))
+RENDER_SCALE = float(os.getenv("OCR_RENDER_SCALE", "2.0"))
+API_TOKEN = os.getenv("OCR_API_TOKEN", "").strip()
+
+# Start with two explicitly tested language identifiers. Expand only after
+# verifying model availability and quality for each language.
+SUPPORTED_LANGUAGES = {"en", "ar"}
+_engine_lock = threading.Lock()
+
+
+@lru_cache(maxsize=2)
+def get_engine(language: str) -> PaddleOCR:
+    if language not in SUPPORTED_LANGUAGES:
+        raise ValueError("Unsupported OCR language")
+    return PaddleOCR(
+        use_angle_cls=True,
+        lang=language,
+        show_log=False,
+        use_gpu=False,
+    )
+
+
+app = FastAPI(
+    title="KivPDF OCR Service",
+    version=APP_VERSION,
+    description="CPU-based OCR service for KivPDF. Uploaded documents are processed in memory.",
+)
+
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("OCR_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+
+
+def check_authorization(authorization: str | None) -> None:
+    if not API_TOKEN:
+        return
+    expected = f"Bearer {API_TOKEN}"
+    if not authorization or not secrets.compare_digest(authorization, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def normalize_page_result(raw_result: Any) -> list[dict[str, Any]]:
+    lines: list[dict[str, Any]] = []
+    if not raw_result:
+        return lines
+    # PaddleOCR 2.x returns one result list per image.
+    page_lines = raw_result[0] if isinstance(raw_result, list) and raw_result else []
+    for item in page_lines or []:
+        try:
+            text, confidence = item[1]
+            if text:
+                lines.append({"text": str(text), "confidence": float(confidence)})
+        except (IndexError, TypeError, ValueError):
+            continue
+    return lines
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "service": "kivpdf-ocr", "version": APP_VERSION}
+
+
+@app.get("/v1/languages")
+def languages() -> dict[str, list[str]]:
+    return {"languages": sorted(SUPPORTED_LANGUAGES)}
+
+
+@app.post("/v1/ocr")
+async def recognize_pdf(
+    file: UploadFile = File(...),
+    language: str = "eng",
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    check_authorization(authorization)
+
+    language_map = {"eng": "en", "ara": "ar", "en": "en", "ar": "ar"}
+    engine_language = language_map.get(language.lower())
+    if engine_language not in SUPPORTED_LANGUAGES:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Unsupported language",
+                "supported_languages": sorted(language_map),
+            },
+        )
+
+    if file.content_type not in {"application/pdf", "application/octet-stream"}:
+        raise HTTPException(status_code=415, detail="Please upload a PDF file")
+
+    payload = await file.read(MAX_FILE_BYTES + 1)
+    if len(payload) > MAX_FILE_BYTES:
+        raise HTTPException(status_code=413, detail="PDF exceeds the upload size limit")
+    if not payload.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="Invalid PDF file")
+
+    try:
+        document = fitz.open(stream=BytesIO(payload), filetype="pdf")
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Could not read this PDF") from exc
+
+    with document:
+        if document.page_count < 1:
+            raise HTTPException(status_code=400, detail="PDF contains no pages")
+        if document.page_count > MAX_PAGES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"PDF exceeds the {MAX_PAGES}-page limit",
+            )
+
+        try:
+            engine = get_engine(engine_language)
+            pages = []
+            full_text = []
+            with _engine_lock:
+                for page_number, page in enumerate(document, start=1):
+                    pixmap = page.get_pixmap(
+                        matrix=fitz.Matrix(RENDER_SCALE, RENDER_SCALE),
+                        colorspace=fitz.csRGB,
+                        alpha=False,
+                    )
+                    image = np.frombuffer(pixmap.samples, dtype=np.uint8)
+                    image = image.reshape(pixmap.height, pixmap.width, pixmap.n)
+                    result = engine.ocr(image, cls=True)
+                    lines = normalize_page_result(result)
+                    page_text = "\n".join(line["text"] for line in lines)
+                    full_text.append(page_text)
+                    pages.append(
+                        {
+                            "page": page_number,
+                            "text": page_text,
+                            "lines": lines,
+                        }
+                    )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="OCR engine failed to process the document",
+            ) from exc
+
+    return {
+        "language": engine_language,
+        "page_count": len(pages),
+        "text": "\n\n".join(full_text),
+        "pages": pages,
+    }
