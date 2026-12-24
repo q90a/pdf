@@ -1,6 +1,7 @@
 import os
 import secrets
 import threading
+import unicodedata
 from functools import lru_cache
 from io import BytesIO
 from typing import Any
@@ -126,11 +127,18 @@ def create_searchable_pdf(pdf_bytes: bytes, ocr_result: dict[str, Any]) -> bytes
                     ) & page.rect
                     if rect.is_empty or rect.width <= 0 or rect.height <= 0:
                         continue
-                    # Keep the logical Unicode order in the invisible text layer.
-                    # TextWriter's right_to_left option reverses the stored string,
-                    # which makes copied / extracted Arabic text come back backwards.
+                    # PyMuPDF 1.25.1 extracts Arabic text written by TextWriter
+                    # in reverse codepoint order. Store RTL-containing lines reversed
+                    # so extraction/copying returns the original logical Unicode text.
+                    # This layer is invisible, so the stored glyph order does not alter
+                    # the page artwork.
+                    has_rtl = any(
+                        unicodedata.bidirectional(char) in {"R", "AL", "AN"}
+                        for char in text
+                    )
+                    text_to_write = text[::-1] if has_rtl else text
                     font = fitz.Font(fontfile="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-                    width_at_one = font.text_length(text, fontsize=1)
+                    width_at_one = font.text_length(text_to_write, fontsize=1)
                     if width_at_one <= 0:
                         continue
                     font_size = min(
@@ -143,7 +151,7 @@ def create_searchable_pdf(pdf_bytes: bytes, ocr_result: dict[str, Any]) -> bytes
                     baseline = rect.y1 - font_size * 0.25
                     writer.append(
                         (rect.x0, baseline),
-                        text,
+                        text_to_write,
                         font=font,
                         fontsize=font_size,
                     )
