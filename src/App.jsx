@@ -3575,6 +3575,7 @@ function App() {
             ocrCanvas.height = 0;
           }
 
+          ocrDiagnosticStage = "page-" + pageNumber + "-line-layout";
           const pageLines = lines.map(line => {
             const rawText = line.items.map(item => item.str).join("");
             const rtl = /[\u0590-\u08FF]/.test(rawText);
@@ -3599,6 +3600,7 @@ function App() {
             return { runs, text, rtl, y: line.y, x: line.items.length ? Math.min(...line.items.map(item => item.x)) : 0, fontSize: line.items.reduce((sum, item) => sum + item.fontSize, 0) / Math.max(1, line.items.length), sourceItems: line.items };
           }).filter(line => line.text.trim());
 
+          ocrDiagnosticStage = "page-" + pageNumber + "-table-layout";
           // Repeated text-column anchors are reconstructed as native Word tables.
           const tableRegions = [];
           let candidate = [];
@@ -3626,6 +3628,7 @@ function App() {
           throw new Error("No readable text could be recognized in this PDF. The pages may be blank, heavily degraded, or written in a language not supported by the current OCR models.");
         }
 
+        ocrDiagnosticStage = "docx-paragraph-generation";
         const makeParagraph = (line, pageHeight, previousY) => {
           const rtl = /[\u0590-\u08FF]/.test(line.text);
           const averageSize = line.runs.reduce((sum, run) => sum + (run.fontSize || 11), 0) / Math.max(1, line.runs.length);
@@ -3657,6 +3660,7 @@ function App() {
         // 1) OCR/native text is the primary document content and appears first as editable Word text.
         // 2) Original PDF pages are retained afterward as visual references, not placed ahead
         //    of the editable content. Images remain inline to avoid floating-layout issues.
+        ocrDiagnosticStage = "docx-package-initialization";
         const zip = new JSZip();
         const wordFolder = zip.folder("word");
         const mediaFolder = wordFolder.folder("media");
@@ -3664,6 +3668,7 @@ function App() {
         const visualPageParts = [];
         const transcriptParts = [];
         for (let pageIndex = 0; pageIndex < pdf.numPages; pageIndex++) {
+          ocrDiagnosticStage = "docx-page-" + (pageIndex + 1) + "-render";
           const sourcePage = await pdf.getPage(pageIndex + 1);
           const renderScale = 1.75;
           const renderViewport = sourcePage.getViewport({ scale: renderScale });
@@ -3721,6 +3726,7 @@ function App() {
           sourcePage.cleanup();
         }
 
+        ocrDiagnosticStage = "docx-xml-generation";
         const pageWidthTwips = Math.max(7200, Math.round(firstPageWidth * 20));
         const pageHeightTwips = Math.max(7200, Math.round(firstPageHeight * 20));
         const orientation = pageWidthTwips > pageHeightTwips ? ' w:orient="landscape"' : "";
