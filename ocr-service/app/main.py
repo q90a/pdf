@@ -126,7 +126,9 @@ def create_searchable_pdf(pdf_bytes: bytes, ocr_result: dict[str, Any]) -> bytes
                     ) & page.rect
                     if rect.is_empty or rect.width <= 0 or rect.height <= 0:
                         continue
-                    is_rtl = any(0x0600 <= ord(char) <= 0x08FF for char in text)
+                    # Keep the logical Unicode order in the invisible text layer.
+                    # TextWriter's right_to_left option reverses the stored string,
+                    # which makes copied / extracted Arabic text come back backwards.
                     font = fitz.Font(fontfile="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
                     width_at_one = font.text_length(text, fontsize=1)
                     if width_at_one <= 0:
@@ -144,7 +146,6 @@ def create_searchable_pdf(pdf_bytes: bytes, ocr_result: dict[str, Any]) -> bytes
                         text,
                         font=font,
                         fontsize=font_size,
-                        right_to_left=is_rtl,
                     )
                 except (TypeError, ValueError, RuntimeError):
                     continue
