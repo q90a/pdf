@@ -86,6 +86,33 @@ class OCRServiceUnitTests(unittest.TestCase):
         self.assertEqual(result["page_count"], 1)
         engine.ocr.assert_called_once()
 
+    def test_searchable_pdf_keeps_page_and_adds_invisible_selectable_text(self):
+        import fitz
+
+        source = fitz.open()
+        source.new_page(width=200, height=200)
+        payload = source.tobytes()
+        source.close()
+        ocr_result = {
+            "pages": [{
+                "page": 1,
+                "lines": [{
+                    "text": "Searchable sample",
+                    "confidence": 0.99,
+                    "bbox": [[20, 20], [180, 20], [180, 50], [20, 50]],
+                }],
+            }],
+        }
+
+        output = main.create_searchable_pdf(payload, ocr_result)
+        result_doc = fitz.open(stream=output, filetype="pdf")
+        try:
+            self.assertEqual(result_doc.page_count, 1)
+            self.assertIn("Searchable sample", result_doc[0].get_text())
+            self.assertEqual(len(result_doc[0].get_images()), 0)
+        finally:
+            result_doc.close()
+
     def test_ocr_rejects_unsupported_language_before_processing(self):
         with self.assertRaises(main.HTTPException) as error:
             main.recognize_pdf(self.make_upload(b"%PDF-sample"), language="fra")
