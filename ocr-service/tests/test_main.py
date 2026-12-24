@@ -1,5 +1,8 @@
 import unittest
+from io import BytesIO
 from unittest.mock import patch
+
+from starlette.datastructures import Headers, UploadFile
 
 from app import main
 
@@ -44,6 +47,37 @@ class OCRServiceUnitTests(unittest.TestCase):
     def test_authorization_accepts_matching_token(self):
         with patch.object(main, "API_TOKEN", "unit-test-secret"):
             main.check_authorization("Bearer unit-test-secret")
+
+    def make_upload(self, payload, content_type="application/pdf"):
+        return UploadFile(
+            filename="sample.pdf",
+            file=BytesIO(payload),
+            headers=Headers({"content-type": content_type}),
+        )
+
+    def test_ocr_rejects_unsupported_language_before_processing(self):
+        with self.assertRaises(main.HTTPException) as error:
+            main.recognize_pdf(self.make_upload(b"%PDF-sample"), language="fra")
+        self.assertEqual(error.exception.status_code, 422)
+
+    def test_ocr_rejects_non_pdf_content_type(self):
+        with self.assertRaises(main.HTTPException) as error:
+            main.recognize_pdf(
+                self.make_upload(b"%PDF-sample", "text/plain"),
+                language="eng",
+            )
+        self.assertEqual(error.exception.status_code, 415)
+
+    def test_ocr_rejects_payload_without_pdf_signature(self):
+        with self.assertRaises(main.HTTPException) as error:
+            main.recognize_pdf(self.make_upload(b"not a PDF"), language="eng")
+        self.assertEqual(error.exception.status_code, 400)
+
+    def test_ocr_rejects_upload_over_size_limit(self):
+        with patch.object(main, "MAX_FILE_BYTES", 4):
+            with self.assertRaises(main.HTTPException) as error:
+                main.recognize_pdf(self.make_upload(b"%PDF-too-large"), language="eng")
+        self.assertEqual(error.exception.status_code, 413)
 
 
 if __name__ == "__main__":
