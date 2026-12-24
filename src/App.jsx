@@ -3600,6 +3600,13 @@ function App() {
             return { runs, text, rtl, y: line.y, x: line.items.length ? Math.min(...line.items.map(item => item.x)) : 0, fontSize: line.items.reduce((sum, item) => sum + item.fontSize, 0) / Math.max(1, line.items.length), sourceItems: line.items };
           }).filter(line => line.text.trim());
 
+          const pageDiagnostic = ocrDiagnostics.find(item => item.page === pageNumber);
+          const summary = pageDiagnostic || { page: pageNumber, canvasWidth: 0, canvasHeight: 0, score: 0, characters: 0, lines: 0, words: 0 };
+          summary.nativeTextItems = content.items.filter(item => item && typeof item.str === "string" && item.str.trim()).length;
+          summary.mergedLines = pageLines.length;
+          summary.mergedCharacters = pageLines.reduce((total, line) => total + String(line.text || "").replace(/\\s/g, "").length, 0);
+          summary.mergedLinesWithText = pageLines.filter(line => String(line.text || "").trim()).length;
+          if (!pageDiagnostic) ocrDiagnostics.push(summary);
           ocrDiagnosticStage = "page-" + pageNumber + "-table-layout";
           // Table reconstruction is best-effort: malformed or incomplete OCR
           // geometry must never prevent the editable text document from being created.
@@ -3645,7 +3652,8 @@ function App() {
         }
 
         if (!extractedCharacters) {
-          throw new Error("No readable text could be recognized in this PDF. The pages may be blank, heavily degraded, or written in a language not supported by the current OCR models.");
+          ocrDiagnosticStage = "ocr-empty-result";
+          throw new Error("No readable text could be assembled. Per-page OCR counts: " + JSON.stringify(ocrDiagnostics) + ". The scan may be degraded or the OCR engine may not be returning usable text boxes.");
         }
 
         ocrDiagnosticStage = "docx-paragraph-generation";
