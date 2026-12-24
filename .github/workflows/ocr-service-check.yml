@@ -1,0 +1,52 @@
+name: OCR service checks
+
+on:
+  pull_request:
+    paths:
+      - "ocr-service/**"
+      - ".github/workflows/ocr-service-check.yml"
+  workflow_dispatch:
+
+jobs:
+  python-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Compile Python sources
+        run: python -m compileall -q ocr-service/app ocr-service/tests
+      - name: Check service files
+        run: |
+          test -s ocr-service/requirements.txt
+          test -s ocr-service/Dockerfile
+          test -s ocr-service/app/main.py
+
+  docker-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build OCR service image
+        run: docker build --tag kivpdf-ocr:ci ./ocr-service
+      - name: Run OCR service unit tests inside the built image
+        run: docker run --rm kivpdf-ocr:ci python -m unittest discover -s tests -v
+      - name: Smoke-test service startup and health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker run -d -p 8000:8000 \
+            -e APP_ENV=production \
+            -e OCR_API_TOKEN=ci-test-token \
+            kivpdf-ocr:ci)"
+          cleanup() { docker logs "$container_id" || true; docker rm -f "$container_id" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "OCR service did not become healthy in time."
+          exit 1

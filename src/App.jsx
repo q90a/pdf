@@ -1824,8 +1824,7 @@ function App() {
         // Once iOS has entered the native share flow, do not start a second
         // browser download. This prevents duplicate file entries in Files.
         if (error && error.name === "AbortError") return;
-        console.warn("Native file sharing failed; no second download will be started.", error);
-        return;
+        console.warn("Native file sharing failed; falling back to a browser download.", error);
       }
     }
     const url = URL.createObjectURL(blob);
@@ -2764,6 +2763,10 @@ function App() {
       if (!output || output.length < 5) {
         throw new Error("The protected PDF is empty or invalid.");
       }
+      const pdfHeader = String.fromCharCode(...Array.from(output.slice(0, 5)));
+      if (pdfHeader !== "%PDF-") {
+        throw new Error("QPDF did not produce a valid PDF file.");
+      }
 
       setProtectResult({
         title: "PDF protected successfully!",
@@ -3021,6 +3024,7 @@ function App() {
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
         setLoading("ocr-" + pageNumber);
         const page = await pdf.getPage(pageNumber);
+        try {
         const textContent = await page.getTextContent();
         const textItems = textContent.items.filter(item => typeof item.str === "string");
         const nativeText = textItems
@@ -3069,15 +3073,16 @@ function App() {
         // or clear extraction artifacts such as replacement/private-use glyphs.
         if (ocrForce || nativeText.replace(/\s/g, "").length < 20 || hasSuspiciousText) {
           if (!worker) worker = await createWorker(ocrLanguage);
+          let canvas;
+          try {
           // Cover pages often mix logos, decorative marks and small title text.
           // Render only the first page at a higher resolution, while capping the
           // largest dimension to avoid excessive canvas memory on unusually large PDFs.
           const baseViewport = page.getViewport({ scale: 1 });
-          const targetScale = pageNumber === 1
-            ? Math.min(3.5, 3500 / Math.max(baseViewport.width, baseViewport.height))
-            : 2.5;
+          // Bound canvas dimensions to reduce peak memory on mobile Safari.
+          const targetScale = Math.min(2.5, 2800 / Math.max(baseViewport.width, baseViewport.height));
           const viewport = page.getViewport({ scale: targetScale });
-          const canvas = document.createElement("canvas");
+          canvas = document.createElement("canvas");
           const context = canvas.getContext("2d", { willReadFrequently: pageNumber === 1 });
           if (!context) throw new Error("Your browser could not create an OCR canvas.");
           canvas.width = Math.ceil(viewport.width);
@@ -3099,12 +3104,26 @@ function App() {
             context.putImageData(image, 0, 0);
           }
 
-          const recognition = await worker.recognize(canvas);
-          const recognizedText = (recognition.data.text || "")
+          const cleanRecognizedText = result => (result.data.text || "")
             .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
             .replace(/[ \t]+/g, " ")
             .replace(/\n{3,}/g, "\n\n")
             .trim();
+
+          let recognition = await worker.recognize(canvas);
+          let recognizedText = cleanRecognizedText(recognition);
+
+          // Historical newspaper columns may need a different segmentation mode.
+          // Retry only when the default pass returns no text.
+          if (!recognizedText) {
+            for (const pageSegMode of ["11", "6"]) {
+              await worker.setParameters({ tessedit_pageseg_mode: pageSegMode });
+              recognition = await worker.recognize(canvas);
+              recognizedText = cleanRecognizedText(recognition);
+              if (recognizedText) break;
+            }
+            await worker.setParameters({ tessedit_pageseg_mode: "3" });
+          }
 
           // Avoid replacing useful native text with an empty/very weak OCR result.
           if (recognizedText && (
@@ -3116,14 +3135,28 @@ function App() {
             pageText = recognizedText;
             usedOcr = true;
           }
-          canvas.width = 0;
-          canvas.height = 0;
+          } finally {
+            if (canvas) {
+              canvas.width = 0;
+              canvas.height = 0;
+            }
+          }
         }
 
         if (usedOcr) ocrPages++;
         fullText += "\n\n--- Page " + pageNumber + " ---\n\n";
         fullText += pageText || "[No text detected]";
-        page.cleanup();
+        } finally {
+          page.cleanup();
+        }
+      }
+
+      const detectedCharacters = fullText
+        .replace(/--- Page \d+ ---/g, "")
+        .replace(/\[No text detected\]/g, "")
+        .replace(/\s/g, "").length;
+      if (!detectedCharacters) {
+        throw new Error("No text was recognized. Try a clearer scan or split the newspaper page into smaller sections.");
       }
 
       const textBlob = new Blob([fullText.trim()], {
@@ -3272,6 +3305,10 @@ function App() {
     let pdf;
     let wordOcrWorker;
     let wordOcrPageCount = 0;
+    // Keep diagnostics in the same scope as catch so an OCR failure can
+    // always be reported to the user instead of throwing a second error.
+    let ocrDiagnosticStage = "starting";
+    const ocrDiagnostics = [];
     try {
       const bytes = new Uint8Array(await newToolFile.arrayBuffer());
       if (name === "PDF to Word") {
@@ -3286,6 +3323,7 @@ function App() {
           .replace(/'/g, "&apos;");
         const pages = [];
         let extractedCharacters = 0;
+        ocrDiagnosticStage = "pdf-loaded";
         let firstPageWidth = 612;
         let firstPageHeight = 792;
 
@@ -3296,6 +3334,7 @@ function App() {
             firstPageWidth = viewport.width;
             firstPageHeight = viewport.height;
           }
+          ocrDiagnosticStage = "page-" + pageNumber + "-text-content";
           const content = await page.getTextContent();
           const lines = [];
 
@@ -3323,24 +3362,147 @@ function App() {
           }
 
           lines.sort((a, b) => b.y - a.y);
-          // Use the bilingual Arabic + English recognizer for scanned pages.
-          // OCR remains page-by-page; pages with native text keep their native text.
-          if (!lines.some(line => line.items.some(item => item.str.trim().length > 0))) {
-            if (!wordOcrWorker) wordOcrWorker = await createWorker("ara+eng");
-            const ocrScale = 2.5;
+          const hasNativeText = lines.some(line => line.items.some(item => item.str.trim().length > 0));
+          // Mixed pages can contain selectable text alongside raster images.
+          // Detect image-painting operators so those image regions are not silently skipped.
+          const operatorList = await page.getOperatorList();
+          const imageOperatorNames = [
+            "paintImageXObject", "paintInlineImageXObject", "paintImageMaskXObject",
+            "paintImageMaskXObjectGroup", "paintImageXObjectRepeat", "paintJpegXObject"
+          ];
+          const imageOperatorCodes = new Set(imageOperatorNames
+            .map(operatorName => pdfjsLib.OPS[operatorName])
+            .filter(code => Number.isInteger(code)));
+          const imageOperatorCounts = {};
+          for (const operatorName of imageOperatorNames) {
+            const operatorCode = pdfjsLib.OPS[operatorName];
+            if (Number.isInteger(operatorCode)) {
+              imageOperatorCounts[operatorName] = operatorList.fnArray.filter(operator => operator === operatorCode).length;
+            }
+          }
+          const hasPageImages = operatorList.fnArray.some(operator => imageOperatorCodes.has(operator));
+          // Keep text-only pages fast; OCR image-containing pages and merge only
+          // OCR lines that do not substantially overlap existing native text.
+          if (!hasNativeText || hasPageImages) {
+            ocrDiagnosticStage = "page-" + pageNumber + "-worker-init";
+            if (!wordOcrWorker) wordOcrWorker = await createWorker(["ara", "eng"]);
+            const baseOcrViewport = page.getViewport({ scale: 1 });
+            const ocrScale = Math.min(
+              2.5,
+              2800 / Math.max(baseOcrViewport.width, baseOcrViewport.height)
+            );
             const ocrViewport = page.getViewport({ scale: ocrScale });
             const ocrCanvas = document.createElement("canvas");
             ocrCanvas.width = Math.ceil(ocrViewport.width);
             ocrCanvas.height = Math.ceil(ocrViewport.height);
             const ocrContext = ocrCanvas.getContext("2d", { willReadFrequently: true });
             if (!ocrContext) throw new Error("Your browser could not create an OCR canvas for page " + pageNumber + ".");
+            ocrDiagnosticStage = "page-" + pageNumber + "-render";
             await page.render({ canvasContext: ocrContext, viewport: ocrViewport }).promise;
-            const recognition = await wordOcrWorker.recognize(ocrCanvas);
+            ocrDiagnosticStage = "page-" + pageNumber + "-recognize";
+            // Sample rendered pixels to distinguish a blank render from an OCR/model failure.
+            const pixelProbe = (() => {
+              const sample = ocrContext.getImageData(
+                0, 0, ocrCanvas.width, ocrCanvas.height
+              ).data;
+              const stride = Math.max(4, Math.floor((ocrCanvas.width * ocrCanvas.height) / 50000) * 4);
+              let samples = 0;
+              let dark = 0;
+              let min = 255;
+              let max = 0;
+              let sum = 0;
+              for (let index = 0; index < sample.length; index += stride) {
+                const gray = Math.round(0.299 * sample[index] + 0.587 * sample[index + 1] + 0.114 * sample[index + 2]);
+                samples++;
+                sum += gray;
+                if (gray < min) min = gray;
+                if (gray > max) max = gray;
+                if (gray < 190) dark++;
+              }
+              return {
+                samples,
+                minGray: min,
+                maxGray: max,
+                meanGray: samples ? Math.round(sum / samples) : 0,
+                darkPixelPercent: samples ? Math.round(dark / samples * 1000) / 10 : 0
+              };
+            })();
+            // Try multiple page-segmentation modes when the first pass is empty
+            // or unusually weak. Old newspaper scans often contain narrow columns,
+            // faded ink, and uneven backgrounds that do not suit the default mode.
+            const scoreRecognition = result => {
+              const textLength = String(result?.data?.text || "").replace(/\s/g, "").length;
+              const lineLength = (result?.data?.lines || [])
+                .reduce((sum, line) => sum + String(line.text || "").replace(/\s/g, "").length, 0);
+              return Math.max(textLength, lineLength);
+            };
+            let recognition = await wordOcrWorker.recognize(ocrCanvas);
+            let bestScore = scoreRecognition(recognition);
+            if (bestScore < 40) {
+              const enhancedCanvas = document.createElement("canvas");
+              try {
+                enhancedCanvas.width = ocrCanvas.width;
+                enhancedCanvas.height = ocrCanvas.height;
+                const enhancedContext = enhancedCanvas.getContext("2d", { willReadFrequently: true });
+                if (enhancedContext) {
+                  enhancedContext.drawImage(ocrCanvas, 0, 0);
+                  const image = enhancedContext.getImageData(0, 0, enhancedCanvas.width, enhancedCanvas.height);
+                  const pixels = image.data;
+                  for (let pixel = 0; pixel < pixels.length; pixel += 4) {
+                    const gray = 0.299 * pixels[pixel] + 0.587 * pixels[pixel + 1] + 0.114 * pixels[pixel + 2];
+                    const enhanced = Math.max(0, Math.min(255, (gray - 128) * 1.35 + 128));
+                    pixels[pixel] = enhanced;
+                    pixels[pixel + 1] = enhanced;
+                    pixels[pixel + 2] = enhanced;
+                  }
+                  enhancedContext.putImageData(image, 0, 0);
+                  for (const candidate of [
+                    { canvas: ocrCanvas, mode: "11" },
+                    { canvas: ocrCanvas, mode: "6" },
+                    { canvas: enhancedCanvas, mode: "11" },
+                    { canvas: enhancedCanvas, mode: "6" }
+                  ]) {
+                    await wordOcrWorker.setParameters({ tessedit_pageseg_mode: candidate.mode });
+                    const attempt = await wordOcrWorker.recognize(candidate.canvas);
+                    const attemptScore = scoreRecognition(attempt);
+                    if (attemptScore > bestScore) {
+                      recognition = attempt;
+                      bestScore = attemptScore;
+                    }
+                    if (bestScore >= 40) break;
+                  }
+                }
+              } finally {
+                enhancedCanvas.width = 0;
+                enhancedCanvas.height = 0;
+                await wordOcrWorker.setParameters({ tessedit_pageseg_mode: "3" });
+              }
+            }
             // Prefer Tesseract's own line text: it preserves its recognition
             // reading order for Arabic/English mixtures. Re-sorting individual
             // words by x-coordinate can reverse RTL word order and scramble lines.
-            const recognizedLines = (recognition.data.lines || []).filter(line =>
-              line.text && line.text.trim() && line.bbox &&
+            const diagnostic = {
+              page: pageNumber,
+              canvasWidth: ocrCanvas.width,
+              canvasHeight: ocrCanvas.height,
+              viewport: { width: ocrViewport.width, height: ocrViewport.height, rotation: page.rotate },
+              operatorCount: operatorList.fnArray.length,
+              imageOperatorCounts,
+              hasPageImages,
+              pixelProbe,
+              score: bestScore,
+              characters: String(recognition?.data?.text || "").replace(/\s/g, "").length,
+              lines: (recognition?.data?.lines || []).length,
+              words: (recognition?.data?.words || []).length
+            };
+            ocrDiagnostics.push(diagnostic);
+            console.info("[KivPDF PDF-to-Word OCR diagnostic]", diagnostic);
+            ocrDiagnosticStage = "page-" + pageNumber + "-merge";
+            const recognitionData = recognition?.data || {};
+            const recognitionLines = Array.isArray(recognitionData.lines) ? recognitionData.lines : [];
+            const recognitionWords = Array.isArray(recognitionData.words) ? recognitionData.words : [];
+            const recognizedLines = recognitionLines.filter(line =>
+              typeof line?.text === "string" && line.text.trim() && line.bbox &&
               Number.isFinite(line.bbox.x0) && Number.isFinite(line.bbox.y0) &&
               Number.isFinite(line.bbox.x1) && Number.isFinite(line.bbox.y1)
             );
@@ -3368,8 +3530,8 @@ function App() {
 
             // Fall back to word boxes only if Tesseract did not return line data.
             if (!ocrLines.length) {
-              const words = (recognition.data.words || []).filter(word =>
-                word.text && word.text.trim() && word.bbox &&
+              const words = recognitionWords.filter(word =>
+                typeof word?.text === "string" && word.text.trim() && word.bbox &&
                 Number.isFinite(word.bbox.x0) && Number.isFinite(word.bbox.y0) &&
                 Number.isFinite(word.bbox.x1) && Number.isFinite(word.bbox.y1)
               );
@@ -3395,9 +3557,16 @@ function App() {
               }
             }
 
-            // Fallback for OCR engines that return text but omit word boxes.
-            if (!ocrLines.length && recognition.data.text && recognition.data.text.trim()) {
-              const textLines = recognition.data.text.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+            // Some Tesseract responses contain recognized line/word data while
+            // the top-level data.text field is empty. Rebuild a text fallback
+            // from those recognized items before deciding that the page is blank.
+            const fallbackOcrText = String(recognitionData.text || "").trim() ||
+              recognitionLines.map(line => String(line?.text || "").trim()).filter(Boolean).join("\n") ||
+              recognitionWords.map(word => String(word?.text || "").trim()).filter(Boolean).join(" ");
+
+            // Fallback for OCR engines that return text but omit usable boxes.
+            if (!ocrLines.length && fallbackOcrText) {
+              const textLines = fallbackOcrText.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
               const usableLines = textLines.filter(value => !/^[-_=|.\\s]+$/.test(value));
               const lineHeight = Math.max(10, Math.min(28, viewport.height / Math.max(usableLines.length + 2, 3)));
               usableLines.forEach((value, index) => {
@@ -3416,12 +3585,44 @@ function App() {
                 });
               });
             }
-            lines.push(...ocrLines);
-            if (ocrLines.length) wordOcrPageCount++;
+            const nativeLines = lines.map(line => {
+              const items = line.items || [];
+              if (!items.length) return null;
+              const x0 = Math.min(...items.map(item => item.x));
+              const x1 = Math.max(...items.map(item => item.x + item.width));
+              const fontSize = items.reduce((sum, item) => sum + item.fontSize, 0) / items.length;
+              const text = items.map(item => item.str || "").join("").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+              return { x0, x1, y: line.y, fontSize, text };
+            }).filter(Boolean);
+            const uniqueOcrLines = ocrLines.filter(ocrLine => {
+              const item = ocrLine.items?.[0];
+              if (!item) return false;
+              const x0 = item.x;
+              const x1 = item.x + item.width;
+              const ocrWidth = Math.max(1, x1 - x0);
+              const ocrText = String(item.str || "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+              const duplicate = nativeLines.some(native => {
+                const verticalTolerance = Math.max(item.fontSize || 8, native.fontSize || 8) * 0.8;
+                if (Math.abs(ocrLine.y - native.y) > verticalTolerance) return false;
+                // Text similarity prevents duplicate OCR when native text already
+                // covers the line. Geometry uses OCR-line coverage (not the smaller
+                // box), so a short native fragment cannot suppress a whole OCR line.
+                const textDuplicate = ocrText.length >= 4 && native.text.length >= 4 &&
+                  (native.text.includes(ocrText) || ocrText.includes(native.text));
+                if (textDuplicate) return true;
+                const overlapX = Math.max(0, Math.min(x1, native.x1) - Math.max(x0, native.x0));
+                const ocrCoverage = overlapX / ocrWidth;
+                return ocrCoverage >= 0.82;
+              });
+              return !duplicate;
+            });
+            lines.push(...uniqueOcrLines);
+            if (uniqueOcrLines.length) wordOcrPageCount++;
             ocrCanvas.width = 0;
             ocrCanvas.height = 0;
           }
 
+          ocrDiagnosticStage = "page-" + pageNumber + "-line-layout";
           const pageLines = lines.map(line => {
             const rawText = line.items.map(item => item.str).join("");
             const rtl = /[\u0590-\u08FF]/.test(rawText);
@@ -3446,33 +3647,63 @@ function App() {
             return { runs, text, rtl, y: line.y, x: line.items.length ? Math.min(...line.items.map(item => item.x)) : 0, fontSize: line.items.reduce((sum, item) => sum + item.fontSize, 0) / Math.max(1, line.items.length), sourceItems: line.items };
           }).filter(line => line.text.trim());
 
-          // Repeated text-column anchors are reconstructed as native Word tables.
+          const pageDiagnostic = ocrDiagnostics.find(item => item.page === pageNumber);
+          const summary = pageDiagnostic || { page: pageNumber, canvasWidth: 0, canvasHeight: 0, score: 0, characters: 0, lines: 0, words: 0 };
+          summary.nativeTextItems = content.items.filter(item => item && typeof item.str === "string" && item.str.trim()).length;
+          summary.mergedLines = pageLines.length;
+          summary.mergedCharacters = pageLines.reduce((total, line) => total + String(line.text || "").replace(/\\s/g, "").length, 0);
+          summary.mergedLinesWithText = pageLines.filter(line => String(line.text || "").trim()).length;
+          if (!pageDiagnostic) ocrDiagnostics.push(summary);
+          ocrDiagnosticStage = "page-" + pageNumber + "-table-layout";
+          // Table reconstruction is best-effort: malformed or incomplete OCR
+          // geometry must never prevent the editable text document from being created.
           const tableRegions = [];
-          let candidate = [];
-          const alignedRows = (a, b) => a.sourceItems.length === b.sourceItems.length && a.sourceItems.length >= 2 && a.sourceItems.length <= 8 &&
-            a.sourceItems.every((item, index) => Math.abs(item.x - b.sourceItems[index].x) <= 14);
-          const flushTableCandidate = () => {
-            if (candidate.length >= 3) tableRegions.push({ start: candidate[0], rows: candidate });
-            candidate = [];
-          };
-          for (const line of pageLines) {
-            const previous = candidate[candidate.length - 1];
-            const closeVertically = previous && Math.abs(previous.y - line.y) <= Math.max(42, line.fontSize * 3.2);
-            if (previous && closeVertically && alignedRows(previous, line)) candidate.push(line);
-            else {
-              flushTableCandidate();
-              if (line.sourceItems.length >= 2 && line.sourceItems.length <= 8) candidate.push(line);
+          try {
+            let candidate = [];
+            const getItems = line => Array.isArray(line?.sourceItems)
+              ? line.sourceItems.filter(item => item && Number.isFinite(item.x))
+              : [];
+            const alignedRows = (a, b) => {
+              const aItems = getItems(a);
+              const bItems = getItems(b);
+              return aItems.length === bItems.length && aItems.length >= 2 && aItems.length <= 8 &&
+                aItems.every((item, index) => Math.abs(item.x - bItems[index].x) <= 14);
+            };
+            const flushTableCandidate = () => {
+              if (candidate.length >= 3) tableRegions.push({ start: candidate[0], rows: candidate });
+              candidate = [];
+            };
+            for (const line of pageLines) {
+              if (!line || !Number.isFinite(line.y)) {
+                flushTableCandidate();
+                continue;
+              }
+              const itemCount = getItems(line).length;
+              const previous = candidate[candidate.length - 1];
+              const closeVertically = previous &&
+                Number.isFinite(previous.y) &&
+                Math.abs(previous.y - line.y) <= Math.max(42, (Number.isFinite(line.fontSize) ? line.fontSize : 11) * 3.2);
+              if (previous && closeVertically && alignedRows(previous, line)) candidate.push(line);
+              else {
+                flushTableCandidate();
+                if (itemCount >= 2 && itemCount <= 8) candidate.push(line);
+              }
             }
+            flushTableCandidate();
+          } catch (tableLayoutError) {
+            console.warn("KivPDF table reconstruction skipped for page " + pageNumber, tableLayoutError);
+            tableRegions.length = 0;
           }
-          flushTableCandidate();
           pages.push({ lines: pageLines, tables: tableRegions, width: viewport.width, height: viewport.height });
           page.cleanup();
         }
 
         if (!extractedCharacters) {
-          throw new Error("No readable text could be recognized in this PDF. The pages may be blank, heavily degraded, or written in a language not supported by the current OCR models.");
+          ocrDiagnosticStage = "ocr-empty-result";
+          throw new Error("No readable text could be assembled. Per-page OCR counts: " + JSON.stringify(ocrDiagnostics) + ". The scan may be degraded or the OCR engine may not be returning usable text boxes.");
         }
 
+        ocrDiagnosticStage = "docx-paragraph-generation";
         const makeParagraph = (line, pageHeight, previousY) => {
           const rtl = /[\u0590-\u08FF]/.test(line.text);
           const averageSize = line.runs.reduce((sum, run) => sum + (run.fontSize || 11), 0) / Math.max(1, line.runs.length);
@@ -3504,6 +3735,7 @@ function App() {
         // 1) OCR/native text is the primary document content and appears first as editable Word text.
         // 2) Original PDF pages are retained afterward as visual references, not placed ahead
         //    of the editable content. Images remain inline to avoid floating-layout issues.
+        ocrDiagnosticStage = "docx-package-initialization";
         const zip = new JSZip();
         const wordFolder = zip.folder("word");
         const mediaFolder = wordFolder.folder("media");
@@ -3511,6 +3743,7 @@ function App() {
         const visualPageParts = [];
         const transcriptParts = [];
         for (let pageIndex = 0; pageIndex < pdf.numPages; pageIndex++) {
+          ocrDiagnosticStage = "docx-page-" + (pageIndex + 1) + "-render";
           const sourcePage = await pdf.getPage(pageIndex + 1);
           const renderScale = 1.75;
           const renderViewport = sourcePage.getViewport({ scale: renderScale });
@@ -3568,6 +3801,7 @@ function App() {
           sourcePage.cleanup();
         }
 
+        ocrDiagnosticStage = "docx-xml-generation";
         const pageWidthTwips = Math.max(7200, Math.round(firstPageWidth * 20));
         const pageHeightTwips = Math.max(7200, Math.round(firstPageHeight * 20));
         const orientation = pageWidthTwips > pageHeightTwips ? ' w:orient="landscape"' : "";
@@ -3773,7 +4007,12 @@ function App() {
       }
     } catch (err) {
       console.error(name + " error:", err);
-      setNewToolError(err.message || "Could not process this PDF.");
+      if (name === "PDF to Word") {
+        console.error("[KivPDF PDF-to-Word diagnostic summary]", { stage: ocrDiagnosticStage, pages: ocrDiagnostics });
+        setNewToolError((err.message || "Could not process this PDF.") + " (Diagnostic stage: " + ocrDiagnosticStage + ")");
+      } else {
+        setNewToolError(err.message || "Could not process this PDF.");
+      }
     } finally {
       if (wordOcrWorker) { try { await wordOcrWorker.terminate(); } catch {} }
       if (pdf) { try { await pdf.destroy(); } catch {} }
