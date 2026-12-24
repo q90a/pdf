@@ -3535,12 +3535,14 @@ function App() {
           imageRelationships.push('<Relationship Id="' + pageRelId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + pageImageName + '"/>');
 
           // Fit mixed-size source pages inside the DOCX section dimensions without cropping.
-          const pageFitScale = Math.min(1, firstPageWidth / pages[pageIndex].width, firstPageHeight / pages[pageIndex].height);
+          const printableWidth = Math.max(72, firstPageWidth - 36);
+          const printableHeight = Math.max(72, firstPageHeight - 36);
+          const pageFitScale = Math.min(1, printableWidth / pages[pageIndex].width, printableHeight / pages[pageIndex].height);
           const pageCx = Math.round(pages[pageIndex].width * pageFitScale * 12700);
           const pageCy = Math.round(pages[pageIndex].height * pageFitScale * 12700);
           const drawingId = 5000 + pageIndex;
           const pageBreak = pageIndex ? '<w:pageBreakBefore/>' : '';
-          const inlineImage = '<w:p><w:pPr>' + pageBreak + '<w:jc w:val="center"/><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + pageCx + '" cy="' + pageCy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="' + drawingId + '" name="PDF page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + drawingId + '" name="' + pageImageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + pageRelId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + pageCx + '" cy="' + pageCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+          const inlineImage = '<w:p><w:pPr>' + pageBreak + '<w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + pageCx + '" cy="' + pageCy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="' + drawingId + '" name="PDF page ' + (pageIndex + 1) + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + drawingId + '" name="' + pageImageName + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + pageRelId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + pageCx + '" cy="' + pageCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
           visualPageParts.push(inlineImage);
 
           if (pageIndex === 0) {
@@ -3591,7 +3593,7 @@ function App() {
           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
           '<w:body>' + visualPageParts.join("") + transcriptParts.join("") +
           '<w:sectPr><w:pgSz w:w="' + pageWidthTwips + '" w:h="' + pageHeightTwips + '"' + orientation + '/>' +
-          '<w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/>' +
+          '<w:pgMar w:top="360" w:right="360" w:bottom="360" w:left="360" w:header="0" w:footer="0" w:gutter="0"/>' +
           '</w:sectPr></w:body></w:document>'
         );
         wordFolder.file("styles.xml",
