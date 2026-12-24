@@ -113,6 +113,30 @@ class OCRServiceUnitTests(unittest.TestCase):
         finally:
             result_doc.close()
 
+    def test_searchable_pdf_preserves_arabic_text_for_extraction(self):
+        import fitz
+
+        source = fitz.open()
+        source.new_page(width=300, height=120)
+        payload = source.tobytes()
+        source.close()
+        output = main.create_searchable_pdf(payload, {
+            "pages": [{
+                "page": 1,
+                "lines": [{
+                    "text": "مرحبا بالعالم",
+                    "confidence": 0.97,
+                    "bbox": [[20, 20], [260, 20], [260, 60], [20, 60]],
+                }],
+            }],
+        })
+        result_doc = fitz.open(stream=output, filetype="pdf")
+        try:
+            extracted = result_doc[0].get_text()
+            self.assertIn("مرحبا بالعالم", extracted)
+        finally:
+            result_doc.close()
+
     def test_ocr_rejects_unsupported_language_before_processing(self):
         with self.assertRaises(main.HTTPException) as error:
             main.recognize_pdf(self.make_upload(b"%PDF-sample"), language="fra")
