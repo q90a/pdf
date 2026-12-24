@@ -6,6 +6,7 @@ from io import BytesIO
 from typing import Any
 
 import fitz
+import cv2
 import numpy as np
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -154,6 +155,8 @@ def recognize_pdf(
                     )
                     image = np.frombuffer(pixmap.samples, dtype=np.uint8)
                     image = image.reshape(pixmap.height, pixmap.width, pixmap.n)
+                    # PyMuPDF renders RGB, while PaddleOCR's OpenCV pipeline expects BGR.
+                    image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
                     result = engine.ocr(image, cls=True)
                     lines = normalize_page_result(result)
                     page_text = "\n".join(line["text"] for line in lines)
