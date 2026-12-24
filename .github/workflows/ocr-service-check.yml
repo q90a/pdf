@@ -16,12 +16,17 @@ jobs:
         with:
           python-version: "3.10"
       - name: Compile Python sources
-        run: python -m compileall -q ocr-service/app
+        run: python -m compileall -q ocr-service/app ocr-service/tests
       - name: Check service files
         run: |
           test -s ocr-service/requirements.txt
           test -s ocr-service/Dockerfile
           test -s ocr-service/app/main.py
+      - name: Run OCR service unit tests
+        working-directory: ocr-service
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -v
 
   docker-build:
     runs-on: ubuntu-latest
