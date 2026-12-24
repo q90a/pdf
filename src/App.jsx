@@ -3393,6 +3393,33 @@ function App() {
             ocrDiagnosticStage = "page-" + pageNumber + "-render";
             await page.render({ canvasContext: ocrContext, viewport: ocrViewport }).promise;
             ocrDiagnosticStage = "page-" + pageNumber + "-recognize";
+            // Sample rendered pixels to distinguish a blank render from an OCR/model failure.
+            const pixelProbe = (() => {
+              const sample = ocrContext.getImageData(
+                0, 0, ocrCanvas.width, ocrCanvas.height
+              ).data;
+              const stride = Math.max(4, Math.floor((ocrCanvas.width * ocrCanvas.height) / 50000) * 4);
+              let samples = 0;
+              let dark = 0;
+              let min = 255;
+              let max = 0;
+              let sum = 0;
+              for (let index = 0; index < sample.length; index += stride) {
+                const gray = Math.round(0.299 * sample[index] + 0.587 * sample[index + 1] + 0.114 * sample[index + 2]);
+                samples++;
+                sum += gray;
+                if (gray < min) min = gray;
+                if (gray > max) max = gray;
+                if (gray < 190) dark++;
+              }
+              return {
+                samples,
+                minGray: min,
+                maxGray: max,
+                meanGray: samples ? Math.round(sum / samples) : 0,
+                darkPixelPercent: samples ? Math.round(dark / samples * 1000) / 10 : 0
+              };
+            })();
             // Try multiple page-segmentation modes when the first pass is empty
             // or unusually weak. Old newspaper scans often contain narrow columns,
             // faded ink, and uneven backgrounds that do not suit the default mode.
@@ -3447,7 +3474,7 @@ function App() {
             // Prefer Tesseract's own line text: it preserves its recognition
             // reading order for Arabic/English mixtures. Re-sorting individual
             // words by x-coordinate can reverse RTL word order and scramble lines.
-            const diagnostic = { page: pageNumber, canvasWidth: ocrCanvas.width, canvasHeight: ocrCanvas.height, score: bestScore, characters: String(recognition?.data?.text || "").replace(/\s/g, "").length, lines: (recognition?.data?.lines || []).length, words: (recognition?.data?.words || []).length };
+            const diagnostic = { page: pageNumber, canvasWidth: ocrCanvas.width, canvasHeight: ocrCanvas.height, pixelProbe, score: bestScore, characters: String(recognition?.data?.text || "").replace(/\s/g, "").length, lines: (recognition?.data?.lines || []).length, words: (recognition?.data?.words || []).length };
             ocrDiagnostics.push(diagnostic);
             console.info("[KivPDF PDF-to-Word OCR diagnostic]", diagnostic);
             ocrDiagnosticStage = "page-" + pageNumber + "-merge";
